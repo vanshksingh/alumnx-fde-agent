@@ -4,7 +4,7 @@
 Alumnx AI Labs needs an end-to-end conversational assistant for prospective learners and job seekers that:
 1. Delivers a familiar **WhatsApp-style web chat experience** with persistent multi-turn sessions.
 2. Answers questions accurately using **only** `Alumnx-AI-Labs-Overview.pdf` (with page citations and honest out-of-scope refusals).
-3. Parses uploaded **PDF / Word resumes** locally, integrates with the **Alumnx Jobs MCP server** (`search_jobs_by_resume`, `match_jobs`, `search_jobs_by_keyword`, `get_recent_jobs`, strictly blocking `post_job`), and provides **custom skill-gap ranking** rather than raw MCP pass-through.
+3. Parses uploaded **PDF / Word resumes** locally, integrates with the **Alumnx Jobs MCP server** (`search_jobs_by_resume`, `match_jobs`, `search_jobs_by_keyword`, `get_recent_jobs`, `get_alumni_jobs`, strictly blocking `post_job`), and provides **custom skill-gap ranking** rather than raw MCP pass-through.
 4. Tracks **stage-wise token usage & estimated costs**, collects **Human Provided** ratings (`Happy` / `Neutral` / `Not happy`), infers **AI Evaluated** sentiment when human feedback is absent, and surfaces everything in an **Analytics Dashboard**.
 
 ---
@@ -49,6 +49,13 @@ flowchart LR
 ### Multi-Tool MCP Aggregation & Custom Candidate-Job Ranking
 - **Decision**: Query `search_jobs_by_resume`, `match_jobs`, and role-derived `search_jobs_by_keyword` calls server-side, deduplicate by genuine `apply_url`, compute a transparent heuristic score (skill overlap + experience-bounds compatibility + portal match + multi-tool consensus), and run `qwen3.5:4b` to produce **fit scores**, **match strengths**, and **missing qualifications**.
 - **Why**: Simply echoing `search_jobs_by_resume` earns only basic marks; hybrid scoring + gap explanation helps candidates understand *why* a role fits and what to upskill. `post_job` is hard-blocked at the MCP client boundary (`PermissionError`).
+
+### Deterministic Query Decomposition & Multi-Tool Orchestration
+- **Decision**: Route simple single-intent queries directly through a bounded workflow, while decomposing compound prompts (e.g. a Knowledge Base fee question + a job search) into up to 3 typed sub-tasks (`_split_compound_subtasks`) that execute sequentially and merge citations, job cards, and `tool_trace` into one response.
+- **Why**: Avoids slow/unpredictable open-ended ReAct loops on a local 4B model (`qwen3.5:4b`) while still handling multi-tool turns cleanly and keeping `post_job` unreachable.
+
+### Security & Privacy Hygiene
+- **Decision**: Silence `httpx`/`httpcore` INFO logs so external MCP URLs are never written to stdout/stderr, enforce a read-only MCP allowlist + `post_job` blocklist, validate `https://alumnx.com/jobs/` URLs deterministically, sanitize upload filenames with UUID storage paths, and delete uploaded resume files from disk whenever a conversation is deleted or parsing fails.
 
 ### Prompt-Cache Stability & Retrieval Caching
 - **Decision**: Keep all `system` prompts 100% static (zero dynamic timestamps or per-request IDs), order retrieved KB chunks deterministically by `(page_number, chunk_index)`, and cache normalized query embeddings in an in-memory LRU (`_QUERY_EMBED_CACHE`, max 128).

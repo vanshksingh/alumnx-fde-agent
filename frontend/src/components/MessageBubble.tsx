@@ -26,6 +26,15 @@ interface Props {
   onQuickPrompt: (prompt: string) => void;
 }
 
+const STAGE_LABELS: Record<string, string> = {
+  rag_embed: 'Knowledge Base Search',
+  rag_answer: 'Answer Generation',
+  resume_extract: 'Resume Parsing',
+  job_rank: 'Job Matching & Ranking',
+  categorize: 'Question Categorization',
+  sentiment_eval: 'Sentiment Evaluation',
+};
+
 function formatTime(iso: string): string {
   try {
     return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -170,10 +179,10 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
                       <span
                         className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
                           job.fit_score >= 75
-                            ? 'bg-emerald-100 text-emerald-800'
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
                             : job.fit_score >= 55
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-slate-200 text-slate-700'
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+                              : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                         }`}
                       >
                         {job.fit_score}% Fit
@@ -183,7 +192,7 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
                       href={job.apply_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#00A884] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#008f70] transition-colors"
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#00A884] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#008f70] active:scale-[0.97] transition-all"
                     >
                       View Job <ExternalLink className="h-3 w-3" />
                     </a>
@@ -193,8 +202,8 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
                 {job.strengths && job.strengths.length > 0 && (
                   <div className="space-y-0.5">
                     {job.strengths.map((st, sIdx) => (
-                      <div key={sIdx} className="flex items-start gap-1.5 text-xs text-emerald-800">
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5 text-emerald-600" />
+                      <div key={sIdx} className="flex items-start gap-1.5 text-xs text-emerald-800 dark:text-emerald-300">
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
                         <span>{st}</span>
                       </div>
                     ))}
@@ -204,8 +213,8 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
                 {job.missing_qualifications && job.missing_qualifications.length > 0 && (
                   <div className="space-y-0.5">
                     {job.missing_qualifications.map((gap, gIdx) => (
-                      <div key={gIdx} className="flex items-start gap-1.5 text-xs text-amber-800">
-                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600" />
+                      <div key={gIdx} className="flex items-start gap-1.5 text-xs text-amber-800 dark:text-amber-300">
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                         <span>{gap}</span>
                       </div>
                     ))}
@@ -221,7 +230,7 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
                   'Based on my resume and these recommended roles, what key skills should I highlight and which gaps should I close?',
                 )
               }
-              className="text-xs font-medium text-emerald-700 hover:text-emerald-900 hover:underline"
+              className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-300 hover:underline"
             >
               Ask: What skills should I highlight or build for these roles? →
             </button>
@@ -230,31 +239,34 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
 
         {/* Expandable Source Citations */}
         {citations.length > 0 && (
-          <div className="border-t border-slate-100 pt-2">
+          <div className="border-t border-slate-100 dark:border-[#2a3942] pt-2">
             <button
               type="button"
               onClick={() => setShowCitations((v) => !v)}
-              className="flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
+              className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
             >
-              <BookOpen className="h-3.5 w-3.5 text-emerald-600" />
+              <BookOpen className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>
-                {citations.length} Knowledge Base Citation{citations.length > 1 ? 's' : ''}
+                {citations.length} Source Citation{citations.length > 1 ? 's' : ''}
               </span>
               {showCitations ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             </button>
             {showCitations && (
-              <div className="mt-2 space-y-1.5">
+              <div className="mt-2 space-y-1.5 animate-wa-fade">
                 {citations.map((cit, idx) => (
-                  <div key={idx} className="rounded-lg bg-slate-50 border border-slate-200 p-2 text-xs">
-                    <div className="flex items-center justify-between font-medium text-slate-800">
+                  <div
+                    key={idx}
+                    className="rounded-lg bg-slate-50 dark:bg-[#111b21] border border-slate-200 dark:border-[#2a3942] p-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2 font-medium text-slate-800 dark:text-[#e9edef]">
                       <span>
                         Page {cit.page_number} · {cit.section_title}
                       </span>
-                      <span className="text-[11px] text-slate-500">
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
                         score {(cit.score * 100).toFixed(0)}%
                       </span>
                     </div>
-                    <p className="mt-1 text-slate-600 leading-snug">{cit.excerpt}</p>
+                    <p className="mt-1 text-slate-600 dark:text-slate-300 leading-snug">{cit.excerpt}</p>
                   </div>
                 ))}
               </div>
@@ -293,10 +305,18 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
             })}
             {!message.human_feedback && message.ai_sentiment && (
               <span
-                className="ml-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 px-2 py-0.5 text-[10px] text-indigo-700 dark:text-indigo-300"
+                className="ml-1.5 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-2 py-0.5 text-[10px] text-sky-700 dark:text-sky-300"
                 title={message.ai_sentiment_reason || 'Inferred by local Ollama'}
               >
                 AI est: {message.ai_sentiment.replace('_', ' ')}
+              </span>
+            )}
+            {message.metadata?.tool_trace && message.metadata.tool_trace.length > 1 && (
+              <span
+                className="ml-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300"
+                title={`Multi-step query tools: ${message.metadata.tool_trace.join(', ')}`}
+              >
+                {message.metadata.tool_trace.length} tools
               </span>
             )}
           </div>
@@ -319,17 +339,17 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
 
         {/* Inline Query-Level Stage Token Breakdown */}
         {showTokens && hasStages && (
-          <div className="rounded-lg bg-slate-50 dark:bg-[#111b21] border border-slate-200 dark:border-[#2a3942] p-2.5 text-[11px] space-y-1">
-            <div className="font-semibold text-slate-700 dark:text-slate-200 flex justify-between">
-              <span>Stage-wise Token Breakdown (Local Ollama: $0.00 actual)</span>
-              <span>API-equiv: ${message.estimated_cost_usd.toFixed(5)}</span>
+          <div className="rounded-lg bg-slate-50 dark:bg-[#111b21] border border-slate-200 dark:border-[#2a3942] p-2.5 text-[11px] space-y-1 animate-wa-fade">
+            <div className="font-semibold text-slate-700 dark:text-slate-200 flex flex-wrap justify-between gap-2">
+              <span>Stage Breakdown (Local Ollama: $0.00 actual)</span>
+              <span className="text-emerald-700 dark:text-emerald-400">API-equiv: ${message.estimated_cost_usd.toFixed(5)}</span>
             </div>
             {message.stages.map((st, idx) => (
-              <div key={idx} className="flex justify-between font-mono text-slate-600 dark:text-slate-400">
-                <span>
-                  {st.stage} ({st.model})
+              <div key={idx} className="flex flex-wrap justify-between gap-2 text-slate-600 dark:text-slate-300">
+                <span className="font-medium">
+                  {STAGE_LABELS[st.stage] ?? st.stage}
                 </span>
-                <span>
+                <span className="font-mono text-slate-500 dark:text-slate-400">
                   {st.input_tokens} in / {st.output_tokens} out · ${st.estimated_cost_usd.toFixed(5)}
                 </span>
               </div>

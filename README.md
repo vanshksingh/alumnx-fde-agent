@@ -14,8 +14,9 @@ A local-first, WhatsApp-style AI conversational agent built for the **Alumnx AI 
 2. **Resume Analysis & Alumnx Jobs Recommendations**
    - Upload **PDF (`.pdf`)** or **Word (`.docx`, `.doc`)** resumes directly inside the WhatsApp chat UI (button or drag-and-drop).
    - Extracts text locally and structures candidate skills, experience years, education, and target roles with `qwen3.5:4b`.
-   - Connects server-side to the **Alumnx Jobs MCP** (`ALUMNX_MCP_URL`) using read-only discovery tools (`search_jobs_by_resume`, `match_jobs`, `search_jobs_by_keyword`, `get_recent_jobs`). `post_job` is strictly blocked.
-   - Deduplicates and custom-ranks roles by skill overlap, experience alignment, and Ollama evaluation, displaying fit scores, match strengths, missing qualifications, and genuine `https://alumnx.com/jobs/...` links.
+   - Connects server-side to the **Alumnx Jobs MCP** (`ALUMNX_MCP_URL`) using read-only discovery tools (`search_jobs_by_resume`, `match_jobs`, `search_jobs_by_keyword`, `get_recent_jobs`, `get_alumni_jobs`). `post_job` is strictly blocked via both blocklist and allowlist.
+   - Supports optional caption notes with resume uploads (e.g., `"looking for CSE jobs in Hyderabad"`), follow-up re-matching, and automatic uploaded-file cleanup when deleting conversations.
+   - Deduplicates and custom-ranks roles by skill overlap, experience alignment, preference match, and Ollama evaluation, displaying fit scores, match strengths, missing qualifications, and genuine `https://alumnx.com/jobs/...` links.
 
 3. **Analytics Dashboard, Human Feedback & AI Sentiment**
    - Categorizes user queries (`Programs & Courses`, `Job Opportunities`, `Admission & Cohorts`, `Career Guidance`, `Projects & Success Stories`, `Others`).

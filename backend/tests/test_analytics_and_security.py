@@ -68,3 +68,33 @@ def test_ollama_unavailable_returns_clear_503_no_cloud_fallback(tmp_path: Path, 
         r = client.post("/api/chat", json={"message": "Hello"})
         assert r.status_code == 503
         assert "ollama" in r.json()["detail"].lower()
+
+
+def test_delete_conversation_removes_uploaded_resume_from_disk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import pymupdf
+
+    uploads_dir = tmp_path / "uploads"
+    uploads_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "test_cleanup.db"))
+    monkeypatch.setenv("UPLOADS_DIR", str(uploads_dir))
+
+    pdf_path = tmp_path / "temp_resume.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((40, 50), "Test Candidate\n2 years Python FastAPI React RAG developer in Hyderabad.")
+    doc.save(str(pdf_path))
+    doc.close()
+
+    with TestClient(app) as client:
+        cid = client.post("/api/conversations", json={"title": "New Chat"}).json()["conversation"]["id"]
+        with open(pdf_path, "rb") as fh:
+            u = client.post(
+                f"/api/conversations/{cid}/resume",
+                files={"file": ("temp_resume.pdf", fh, "application/pdf")},
+            )
+        assert u.status_code == 200
+        assert len(list(uploads_dir.iterdir())) == 1
+
+        d = client.delete(f"/api/conversations/{cid}")
+        assert d.status_code == 200
+        assert list(uploads_dir.iterdir()) == []

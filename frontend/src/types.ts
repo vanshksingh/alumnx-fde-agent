@@ -71,6 +71,7 @@ export interface ChatMessage {
     category?: string;
     grounded?: boolean;
     mcp_tool?: string;
+    tool_trace?: string[];
     mcp_error?: string | null;
   };
   question_category: string | null;

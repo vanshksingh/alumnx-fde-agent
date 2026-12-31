@@ -93,7 +93,7 @@ async def analyze_resume_with_ollama(
     ]
 
     res = await ollama.chat(prompt, temperature=0.1, json_format=True)
-    cost = estimate_cost_usd(res.input_tokens, res.output_tokens, settings=cfg)
+    cost = estimate_cost_usd(res.input_tokens, res.output_tokens, model=res.model, settings=cfg)
     log_token_usage(
         conn,
         conversation_id=conversation_id,

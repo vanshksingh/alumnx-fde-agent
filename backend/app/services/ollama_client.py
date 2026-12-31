@@ -59,12 +59,7 @@ class OllamaClient:
             ) from exc
 
         installed = [m.get("name", "") for m in data.get("models", [])]
-        chat_ok = any(
-            name == self.settings.ollama_chat_model
-            or name.split(":")[0] == self.settings.ollama_chat_model.split(":")[0]
-            and self.settings.ollama_chat_model in installed
-            for name in installed
-        )
+        chat_ok = self.settings.ollama_chat_model in installed
         embed_ok = self.settings.ollama_embed_model in installed or any(
             name.startswith(self.settings.ollama_embed_model.split(":")[0]) for name in installed
         )
@@ -72,7 +67,7 @@ class OllamaClient:
             "status": "ok" if (chat_ok and embed_ok) else "degraded",
             "base_url": self.settings.ollama_base_url,
             "chat_model": self.settings.ollama_chat_model,
-            "chat_model_available": self.settings.ollama_chat_model in installed,
+            "chat_model_available": chat_ok,
             "embed_model": self.settings.ollama_embed_model,
             "embed_model_available": embed_ok,
             "installed_models": installed,

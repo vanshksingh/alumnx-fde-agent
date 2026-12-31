@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -99,7 +100,6 @@ def _serialize_message(conn, row) -> dict[str, Any]:
 
 def _plain_preview(text: str, max_len: int = 90) -> str:
     """Strip markdown markers for clean plain-text sidebar previews."""
-    import re
     cleaned = re.sub(r"[`*_#>]+", "", text)
     cleaned = re.sub(r"(?:^|\s)[•\-]\s+", " ", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
@@ -120,7 +120,6 @@ def _derive_descriptive_title(user_text: str, category: str, intent: str, search
         return "Jobs · Resume Match"
 
     # Strip common question lead-ins for a crisp topic title (0 extra tokens)
-    import re
     cleaned = re.sub(
         r"^(what|who|when|where|how|why|can you|could you|tell me|explain|is there|are there|does|do)\s+(is|are|was|were|does|do|can|about|the|a|an)?\s*",
         "",
@@ -281,9 +280,21 @@ def get_conversation(conversation_id: str) -> dict[str, Any]:
 def delete_conversation(conversation_id: str) -> dict[str, Any]:
     cfg = get_settings()
     with db_session(cfg.db_path) as conn:
+        resume_paths = conn.execute(
+            "SELECT storage_path FROM resumes WHERE conversation_id = ?",
+            (conversation_id,),
+        ).fetchall()
         cur = conn.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Conversation not found.")
+    # Remove uploaded resume files from disk so deleted conversations leave no PII behind
+    for row in resume_paths:
+        try:
+            p = Path(row["storage_path"])
+            if p.exists() and p.resolve().parent == cfg.uploads_dir.resolve():
+                p.unlink(missing_ok=True)
+        except Exception:
+            pass
     return {"deleted": True, "conversation_id": conversation_id}
 
 
@@ -343,12 +354,17 @@ async def _handle_keyword_job_search(
             j["missing_qualifications"] = []
 
     if jobs:
+        invite_line = (
+            "Each role below includes a quick fit check against your uploaded resume."
+            if resume_profile
+            else "Invite the user to upload their resume (PDF/Word) for personalized skill-gap ranking."
+        )
         summary_prompt = [
             {
                 "role": "system",
                 "content": (
                     "You are the Alumnx AI Labs assistant on WhatsApp. Summarize the retrieved Alumnx Jobs openings "
-                    "in 2 concise sentences and invite the user to upload their resume (PDF/Word) for personalized skill-gap ranking."
+                    f"in 2 concise sentences. {invite_line}"
                 ),
             },
             {
@@ -357,7 +373,7 @@ async def _handle_keyword_job_search(
             },
         ]
         res = await ollama.chat(summary_prompt, temperature=0.2)
-        cost = estimate_cost_usd(res.input_tokens, res.output_tokens, settings=cfg)
+        cost = estimate_cost_usd(res.input_tokens, res.output_tokens, model=res.model, settings=cfg)
         log_token_usage(
             conn,
             conversation_id=conversation_id,
@@ -522,24 +538,29 @@ async def chat(payload: ChatRequest) -> dict[str, Any]:
                                     all_jobs.append(j)
                         except McpError as exc:
                             answer_sections.append(f"Unable to query Alumnx Jobs MCP right now: {exc}")
-                    elif st_intent == "job_match_resume" and resume_raw_text and resume_profile:
-                        try:
-                            ranked = await mcp.discover_and_rank_jobs(
-                                conn,
-                                ollama,
-                                conversation_id=conv_id,
-                                message_id=asst_msg_id,
-                                resume_text=resume_raw_text,
-                                profile=resume_profile,
-                                preference_note=st_query,
+                    elif st_intent == "job_match_resume":
+                        if resume_raw_text and resume_profile:
+                            try:
+                                ranked = await mcp.discover_and_rank_jobs(
+                                    conn,
+                                    ollama,
+                                    conversation_id=conv_id,
+                                    message_id=asst_msg_id,
+                                    resume_text=resume_raw_text,
+                                    profile=resume_profile,
+                                    preference_note=st_query,
+                                )
+                                tool_trace.append("discover_and_rank_jobs")
+                                for j in ranked["jobs"]:
+                                    if j["apply_url"] not in seen_job_urls:
+                                        seen_job_urls.add(j["apply_url"])
+                                        all_jobs.append(j)
+                            except McpError as exc:
+                                answer_sections.append(f"Unable to query Alumnx Jobs MCP right now: {exc}")
+                        else:
+                            answer_sections.append(
+                                "To match jobs against your resume, attach your PDF or Word resume using the paperclip button."
                             )
-                            tool_trace.append("discover_and_rank_jobs")
-                            for j in ranked["jobs"]:
-                                if j["apply_url"] not in seen_job_urls:
-                                    seen_job_urls.add(j["apply_url"])
-                                    all_jobs.append(j)
-                        except McpError as exc:
-                            answer_sections.append(f"Unable to query Alumnx Jobs MCP right now: {exc}")
                     else:
                         rag_res = await answer_with_rag(
                             conn,
@@ -586,27 +607,33 @@ async def chat(payload: ChatRequest) -> dict[str, Any]:
                     metadata["mcp_tool"] = job_res["tool_used"]
                 except McpError as exc:
                     answer_text = f"Unable to query Alumnx Jobs MCP right now: {exc}"
-            elif intent == "job_match_resume" and resume_raw_text and resume_profile:
-                try:
-                    ranked = await mcp.discover_and_rank_jobs(
-                        conn,
-                        ollama,
-                        conversation_id=conv_id,
-                        message_id=asst_msg_id,
-                        resume_text=resume_raw_text,
-                        profile=resume_profile,
-                        preference_note=user_text,
-                    )
-                    msg_type = "job_recommendations"
-                    metadata["jobs"] = ranked["jobs"]
-                    metadata["profile"] = resume_profile
+            elif intent == "job_match_resume":
+                if resume_raw_text and resume_profile:
+                    try:
+                        ranked = await mcp.discover_and_rank_jobs(
+                            conn,
+                            ollama,
+                            conversation_id=conv_id,
+                            message_id=asst_msg_id,
+                            resume_text=resume_raw_text,
+                            profile=resume_profile,
+                            preference_note=user_text,
+                        )
+                        msg_type = "job_recommendations"
+                        metadata["jobs"] = ranked["jobs"]
+                        metadata["profile"] = resume_profile
+                        answer_text = (
+                            f"Here are the top {len(ranked['jobs'])} Alumnx Jobs matched and ranked for your uploaded resume."
+                            if ranked["jobs"]
+                            else "No matching active jobs were returned for your resume right now."
+                        )
+                    except McpError as exc:
+                        answer_text = f"Unable to query Alumnx Jobs MCP right now: {exc}"
+                else:
                     answer_text = (
-                        f"Here are the top {len(ranked['jobs'])} Alumnx Jobs matched and ranked for your uploaded resume."
-                        if ranked["jobs"]
-                        else "No matching active jobs were returned for your resume right now."
+                        "Please upload your resume in **PDF** or **Word** format using the paperclip button "
+                        "(or drag and drop it here), and I will analyze it and rank matching Alumnx Jobs for you!"
                     )
-                except McpError as exc:
-                    answer_text = f"Unable to query Alumnx Jobs MCP right now: {exc}"
             else:
                 rag_res = await answer_with_rag(
                     conn,
@@ -931,6 +958,11 @@ async def upload_resume(
                 title_update = f"Resume: {cand_name} · {top_role}"[:60]
             else:
                 title_update = conv["title"]
+            preview_text = (
+                f"Matched {len(ranked_jobs)} jobs for {filename}"
+                if not mcp_error_msg
+                else f"Analyzed {filename} (MCP unavailable)"
+            )
             conn.execute(
                 """
                 UPDATE conversations
@@ -941,7 +973,7 @@ async def upload_resume(
                 (
                     title_update,
                     resume_id,
-                    f"Matched {len(ranked_jobs)} jobs for {filename}",
+                    preview_text,
                     sent_res["sentiment"],
                     sent_res["reason"],
                     now_a,
@@ -958,6 +990,7 @@ async def upload_resume(
                 "conversation_tokens": get_conversation_token_summary(conn, conversation_id),
             }
         except OllamaUnavailableError as exc:
+            safe_storage_path.unlink(missing_ok=True)
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 

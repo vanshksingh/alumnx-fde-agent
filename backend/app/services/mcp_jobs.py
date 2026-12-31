@@ -373,7 +373,7 @@ class McpJobsClient:
         ]
 
         res = await ollama.chat(rank_prompt, temperature=0.1, json_format=True)
-        cost = estimate_cost_usd(res.input_tokens, res.output_tokens, settings=self.settings)
+        cost = estimate_cost_usd(res.input_tokens, res.output_tokens, model=res.model, settings=self.settings)
         log_token_usage(
             conn,
             conversation_id=conversation_id,

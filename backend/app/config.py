@@ -72,7 +72,8 @@ def get_settings() -> Settings:
     return s
 
 
-# Reference pricing table (USD per 1M tokens) for API-equivalent cost estimation.
+# Reference API-equivalent pricing table ONLY (USD per 1M tokens).
+# Zero cloud LLM SDKs, API calls, or fallbacks exist in this project.
 # Local Ollama inference itself has $0.00 direct API spend.
 # If switched to an OpenAI-compatible endpoint later, live token counts come from
 # response.usage.prompt_tokens / completion_tokens (Chat Completions) or

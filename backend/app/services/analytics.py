@@ -108,7 +108,7 @@ async def categorize_question_with_ollama(
     ]
 
     res = await ollama.chat(prompt, temperature=0.0, json_format=True)
-    cost = estimate_cost_usd(res.input_tokens, res.output_tokens, settings=cfg)
+    cost = estimate_cost_usd(res.input_tokens, res.output_tokens, model=res.model, settings=cfg)
     log_token_usage(
         conn,
         conversation_id=conversation_id,
@@ -192,7 +192,7 @@ async def evaluate_sentiment_with_ollama(
     ]
 
     res = await ollama.chat(prompt, temperature=0.0, json_format=True)
-    cost = estimate_cost_usd(res.input_tokens, res.output_tokens, settings=cfg)
+    cost = estimate_cost_usd(res.input_tokens, res.output_tokens, model=res.model, settings=cfg)
     log_token_usage(
         conn,
         conversation_id=conversation_id,
@@ -351,7 +351,15 @@ def get_analytics_summary(conn: sqlite3.Connection, days: int | None = None) -> 
     conv_rows = conn.execute(
         f"""
         SELECT c.id, c.title, c.category, c.human_feedback, c.ai_sentiment, c.updated_at,
-               (SELECT content FROM messages m WHERE m.conversation_id = c.id AND m.role = 'user' ORDER BY m.created_at ASC LIMIT 1) AS first_question,
+               COALESCE(
+                   (SELECT content FROM messages m
+                    WHERE m.conversation_id = c.id AND m.role = 'user'
+                      AND LOWER(TRIM(m.content)) NOT IN ('hi', 'hello', 'hey', 'hii', 'namaste', 'thanks', 'thank you')
+                    ORDER BY m.created_at ASC LIMIT 1),
+                   (SELECT content FROM messages m
+                    WHERE m.conversation_id = c.id AND m.role = 'user'
+                    ORDER BY m.created_at ASC LIMIT 1)
+               ) AS first_question,
                COALESCE((SELECT SUM(input_tokens) FROM token_usage_logs t WHERE t.conversation_id = c.id), 0) AS in_tok,
                COALESCE((SELECT SUM(output_tokens) FROM token_usage_logs t WHERE t.conversation_id = c.id), 0) AS out_tok,
                COALESCE((SELECT SUM(total_tokens) FROM token_usage_logs t WHERE t.conversation_id = c.id), 0) AS tot_tok,

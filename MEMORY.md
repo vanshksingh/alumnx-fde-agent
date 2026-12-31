@@ -43,5 +43,7 @@
   - Unified `#075E54` / `#202c33` emerald-slate palette, `All Time` / `Last 7 Days` / `Last 30 Days` selector, JSON export, KPIs, Question Types, Sentiment Donut (`All` / `Human` / `AI`), Feedback Source comparison, Token Usage & Cost Trend, human-friendly Stage-wise Token Consumption labels, and dark-mode Recent Conversations table.
 
 ## 4. Verification Log
-- `backend/.venv/bin/pytest -v`: **8 / 8 passed** (`test_rag_and_kb.py`, `test_resume_and_mcp.py`, `test_analytics_and_security.py`), including live Ollama, live MCP, `post_job` `PermissionError`, `503` on unreachable Ollama, and zero secret leakage.
+- `backend/.venv/bin/pytest -v`: **9 / 9 passed** (`test_rag_and_kb.py`, `test_resume_and_mcp.py`, `test_analytics_and_security.py`), including live Ollama, live MCP, compound query decomposition, `post_job` `PermissionError`, `503` on unreachable Ollama, disk PII cleanup on conversation delete, and zero secret leakage.
+- 40-flow live evaluation (20 real user + 20 adversarial flows): 20/20 adversarial passed; surfaced and fixed `httpx` URL logging leak, Page 5 fee/cohort/Saturday recall (`top_k=7` + synonym enrichment), and multi-word keyword job search fallback (`React developer` -> `react`).
+- Deep fix pass: added dark-mode parity across `MessageBubble.tsx` (job cards, citations, fit badges, friendly stage labels, `tool_trace` pill) and `TokenModal.tsx`, model-aware `estimate_cost_usd` calls across all services, orphan resume cleanup on failure/delete, greeting-skipping `sample_question` in analytics, natural refusal phrasing in deterministic RAG gate, and resume-aware job search summaries.
 - `cd frontend && npm run build`: `tsc -b && vite build` passed with zero TypeScript or bundle errors.

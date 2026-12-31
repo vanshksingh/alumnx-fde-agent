@@ -368,7 +368,9 @@ async def answer_with_rag(
             {"role": "user", "content": user_message},
         ]
         chat_res = await ollama.chat(reply_prompt, temperature=0.3)
-        gen_cost = estimate_cost_usd(chat_res.input_tokens, chat_res.output_tokens, settings=cfg)
+        gen_cost = estimate_cost_usd(
+            chat_res.input_tokens, chat_res.output_tokens, model=chat_res.model, settings=cfg
+        )
         log_token_usage(
             conn,
             conversation_id=conversation_id,
@@ -405,7 +407,7 @@ async def answer_with_rag(
     if (not chunks or max_score < 0.28) and not has_domain_signal:
         return {
             "answer": (
-                "I don't have that information in the Alumnx AI Labs Knowledge Base. "
+                "I don't have that information right now. "
                 "I can help with Alumnx AI Labs programs, fees, curriculum, founder Vijender Pochampally, "
                 "alumni success stories, the FDE Talent Hunt, or analyzing your resume for Alumnx Jobs."
             ),
@@ -470,7 +472,9 @@ async def answer_with_rag(
     messages_payload.append({"role": "user", "content": user_augmented})
 
     chat_res = await ollama.chat(messages_payload, temperature=0.15)
-    gen_cost = estimate_cost_usd(chat_res.input_tokens, chat_res.output_tokens, settings=cfg)
+    gen_cost = estimate_cost_usd(
+        chat_res.input_tokens, chat_res.output_tokens, model=chat_res.model, settings=cfg
+    )
     log_token_usage(
         conn,
         conversation_id=conversation_id,
