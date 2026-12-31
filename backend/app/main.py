@@ -39,6 +39,9 @@ from .services.resume_parser import (
 
 logger = logging.getLogger("alumnx_fde")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+# Prevent httpx/httpcore from logging external MCP URLs to stdout/stderr
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 @asynccontextmanager
@@ -311,6 +314,13 @@ async def _handle_keyword_job_search(
         kw = search_keyword or "AI Engineer"
         raw_text = await mcp.call_tool("search_jobs_by_keyword", {"keyword": kw, "topN": 6})
         tool_used = f"search_jobs_by_keyword({kw})"
+        # If multi-word phrase returns 0 jobs, fall back to primary keyword token
+        if not parse_mcp_jobs_text(raw_text, tool_used) and " " in kw.strip():
+            fallback_kw = kw.strip().split()[0]
+            raw_fb = await mcp.call_tool("search_jobs_by_keyword", {"keyword": fallback_kw, "topN": 6})
+            if parse_mcp_jobs_text(raw_fb, f"search_jobs_by_keyword({fallback_kw})"):
+                raw_text = raw_fb
+                tool_used = f"search_jobs_by_keyword({fallback_kw})"
 
     jobs = parse_mcp_jobs_text(raw_text, tool_used)
     for j in jobs:

@@ -318,13 +318,26 @@ def _has_kb_domain_signal(text: str) -> bool:
 
 
 def _build_retrieval_query(user_message: str, history: list[dict[str, str]]) -> str:
-    """Enrich short follow-up questions with recent user topic for better retrieval."""
-    words = user_message.strip().split()
+    """Enrich short follow-ups and domain synonyms for higher-recall retrieval."""
+    q = user_message.strip()
+    low = q.lower()
+    expansions: list[str] = []
+    if "cohort" in low or "start" in low or "batch" in low:
+        expansions.append("6-week program 18 Jan 26 Feb 2027 schedule")
+    if "saturday" in low or "weekend" in low or "capstone" in low:
+        expansions.append("Saturday AI Orchard Agent hands-on project Demo day")
+    if "fee" in low or "cost" in low or "price" in low or "plan" in low:
+        expansions.append("Standard Placement Support Mentorship GST 20,060 25,000 1,25,000")
+
+    words = q.split()
     if len(words) <= 7 and history:
         recent_user = [m["content"] for m in history[-4:] if m["role"] == "user"]
         if recent_user:
-            return f"{recent_user[-1]} | Follow-up: {user_message}"
-    return user_message
+            q = f"{recent_user[-1]} | Follow-up: {q}"
+
+    if expansions:
+        q = f"{q} | {' '.join(expansions)}"
+    return q
 
 
 async def answer_with_rag(
@@ -383,7 +396,7 @@ async def answer_with_rag(
         retrieval_query,
         conversation_id=conversation_id,
         message_id=message_id,
-        top_k=5,
+        top_k=7,
         settings=cfg,
     )
 
@@ -435,7 +448,7 @@ async def answer_with_rag(
         "You are the official Alumnx AI Labs WhatsApp Assistant.\n"
         "TONE & GROUNDING RULES:\n"
         "1. Speak naturally and directly as Alumnx AI Labs ('we', 'our programs'). NEVER use meta-phrases like "
-        "'Based on our knowledge base', 'According to the knowledge base', 'In the provided excerpts', or 'From the document'.\n"
+        "'the knowledge base', 'Based on our knowledge base', 'According to the knowledge base', 'In the provided excerpts', or 'From the document'.\n"
         "2. Answer ONLY using the Alumnx AI Labs reference facts below (and the candidate's uploaded resume/job context in this conversation if relevant).\n"
         "3. NEVER invent fees, dates, people, courses, links, or facts not present in the reference facts.\n"
         "4. If the answer is NOT in the reference facts (or resume/job context), explicitly say: "
