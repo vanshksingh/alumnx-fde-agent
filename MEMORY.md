@@ -74,3 +74,31 @@ flowchart LR
 - **Migrations:** Alembic `upgrade head` -> `downgrade base` -> `upgrade head` passed; local `data/alumnx.v1.bak.db` backed up and fresh v2 DB migrated (`52` KB chunks indexed).
 - **Live Server:** FastAPI v2 (`:8000`) and Vite (`:5173`) healthy (`status: "ok"`, `ready: true`, `mcp_configured: true`, `require_mcp_consent: false`).
 - **Git Commits:** `e75d1a5` (v2.0 upgrade) -> `0810439` (intern vs FT, inline UTC timestamps, `docs/` visuals) -> `250abbe` (favicon, `Guest`/`Guest` seeded workspace, live scoped analytics).
+
+## 5. Production Deployment, Live GPT-6 Luna & Performance Log
+- **GitHub & Vercel Deployment (`eb86877`):**
+  - Created public repo `https://github.com/vanshksingh/alumnx-fde-agent` and connected Vercel project `lightning-5328/alumnx-fde-agent` (`https://alumnx-fde-agent-ten.vercel.app`).
+  - Provisioned Neon PostgreSQL (`alumnx-fde-db`, `sin1`, `free_v3`, `auth=false`), applied Alembic migration `0001_initial_schema` (11 tables + `pgvector` extension).
+  - Set `"framework": null` in `vercel.json` and project settings so `frontend/dist` serves statically while `/api/*` routes to `api/index.py`.
+  - Replaced `pymupdf` (v2.3 pulled in `onnxruntime`, causing a `708.78 MB` bundle > `500 MB` limit) and `numpy` with pure-Python `pypdf` and stdlib `array`/`math` in `requirements.txt`, `rag.py`, and `resume_parser.py`.
+  - Added `.vercelignore` and kept `.gitignore` protecting `.env` while keeping `!.env.example` tracked.
+- **Live OpenAI GPT-6 Luna Wiring & KB Ingestion (`94cf918`):**
+  - Verified live `gpt-6-luna` (`reasoning.effort="none"`, `reasoning_tokens: 0`) and `text-embedding-3-small` (`dim=1536`) via OpenAI Responses API; added `OPENAI_API_KEY` to Vercel production env vars (never printed or committed).
+  - Indexed all `52` KB chunks into Neon PostgreSQL using `openai:text-embedding-3-small` (`1536`-dim).
+  - Fixed live OpenAI Responses API bug in `backend/app/services/providers/openai_provider.py`: ensured `"json"` appears in `input` items when `text.format: {"type": "json_object"}` is enabled.
+  - Added optional `created_at` to `record_token_usage()` in `backend/app/database.py`.
+  - Created `backend/scripts/build_guest_seed.py` and generated `backend/app/services/guest_seed_data.json` using live `gpt-6-luna`, Neon KB RAG, and read-only Alumnx Jobs MCP (`6` multi-turn conversations, `14` exchanges, `20,018` real tokens, `2,683` real cached input tokens, `$0.002701` actual USD cost, `5` MCP calls, `3` ranked live jobs: Think41, DataBeat, Heizen) spread across `6` distinct dates (`2026-12-25` to `2026-12-31`).
+  - Verified live `/api/chat` on Vercel returns grounded GPT-6 Luna answers with `3` citations and exact `actual_cost_usd`.
+- **Participant Guide Audit, Live Screenshots & README (`dfcec1b`):**
+  - Audited live app visually via headless Chrome screenshots (`docs/screenshots/01-login.png`, `03-resume-jobs.png`, `04-analytics.png`, `05-analytics-dark.png`); zero console/page errors.
+  - Batched `seed_guest.py` inserts (`4` flushes total instead of ~`70`), fixed stale `"Ollama"` labels in `App.tsx` and `AnalyticsDashboard.tsx`, and removed `min-w-[640px]` clipping on the Stage-wise Token Consumption table.
+  - Rewrote `README.md` with live URL, GitHub URL, `Guest` / `Guest` login, 100-point rubric table, Alumnx Jobs MCP checklist (`post_job` blocked), and embedded UI screenshots.
+- **Latency Optimization (`ca71211`):**
+  - Co-located Vercel functions in **`sin1`** (`"regions": ["sin1"]` in `vercel.json`) to match Neon PostgreSQL (`sin1`).
+  - Replaced `NullPool` with a warm serverless pool (`pool_size=2, max_overflow=2, pool_recycle=300`) in `backend/app/database.py`.
+  - Added instant in-memory conversation cache (`detailCacheRef`) in `frontend/src/App.tsx`.
+  - Measured live speedup: `/api/health` `2.48s -> 0.95s` (`2.6x`), `Guest / Guest` login `10.51s -> 0.50s` (`21x`), `/api/conversations` `4.40s -> 0.47s` (`9.4x`), `/api/conversations/{id}` `3.51s -> 0.24s` (`14.6x`, `0ms` cached in UI), `/api/analytics` `3.75s -> 0.20s` (`19x`).
+- **Remaining User-Owned Submission Steps:**
+  - Submit architecture visual (`docs/alumnx-poster.png` or `docs/alumnx-agent-flowchart.png`, optionally updating `"Planned"` copy) by **2 Jan 2027**.
+  - Record 2 to 3 minute explanation video and submit live URL, `Guest`/`Guest`, GitHub URL, and video by **3 Jan 2027, 23:59:59 IST**.
+  - Rotate the OpenAI API key pasted in chat after the challenge and update `OPENAI_API_KEY` in Vercel.
