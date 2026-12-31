@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-import pymupdf
+from pypdf import PdfReader
 from docx import Document
 from sqlalchemy.orm import Session
 
@@ -48,12 +48,9 @@ def extract_text_from_resume_bytes(raw_bytes: bytes, ext: str) -> str:
     """Extract resume text in-memory (serverless-safe, no persistent disk required)."""
     ext = ext.lower()
     if ext == ".pdf":
-        doc = pymupdf.open(stream=raw_bytes, filetype="pdf")
-        try:
-            pages = [page.get_text("text").strip() for page in doc]
-            return "\n\n".join(p for p in pages if p).strip()
-        finally:
-            doc.close()
+        reader = PdfReader(io.BytesIO(raw_bytes))
+        pages = [(page.extract_text() or "").strip() for page in reader.pages]
+        return "\n\n".join(p for p in pages if p).strip()
 
     if ext == ".docx":
         doc = Document(io.BytesIO(raw_bytes))

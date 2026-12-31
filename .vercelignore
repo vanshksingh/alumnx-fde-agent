@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+MCP.txt
+data/
+*.db
+*.sqlite
+*.sqlite3
+backend/.venv/
+backend/tests/
+frontend/node_modules/
+frontend/dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+.DS_Store

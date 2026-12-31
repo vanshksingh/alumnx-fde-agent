@@ -12,15 +12,16 @@ Fixes the earlier refusal bypass bug:
 from __future__ import annotations
 
 import json
+import math
 import re
+from array import array
 from collections import OrderedDict
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-import pymupdf
+from pypdf import PdfReader
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -208,29 +209,26 @@ def _chunk_text(text: str, max_chars: int = 750, overlap_chars: int = 100) -> li
 def extract_kb_chunks(pdf_path: Path) -> list[dict[str, Any]]:
     if not pdf_path.exists():
         raise FileNotFoundError(f"Knowledge base PDF not found: {pdf_path}")
-    doc = pymupdf.open(str(pdf_path))
+    reader = PdfReader(str(pdf_path))
     records: list[dict[str, Any]] = []
     current_section = "Overview"
-    try:
-        for page_idx in range(len(doc)):
-            page_num = page_idx + 1
-            raw_text = doc[page_idx].get_text("text")
-            cleaned = _clean_page_text(raw_text)
-            if not cleaned:
-                continue
-            current_section = _detect_section_title(cleaned, current_section)
-            for c_idx, chunk in enumerate(_chunk_text(cleaned)):
-                records.append(
-                    {
-                        "source_file": pdf_path.name,
-                        "page_number": page_num,
-                        "section_title": current_section,
-                        "chunk_index": c_idx,
-                        "content": chunk,
-                    }
-                )
-    finally:
-        doc.close()
+    for page_idx, page in enumerate(reader.pages):
+        page_num = page_idx + 1
+        raw_text = page.extract_text() or ""
+        cleaned = _clean_page_text(raw_text)
+        if not cleaned:
+            continue
+        current_section = _detect_section_title(cleaned, current_section)
+        for c_idx, chunk in enumerate(_chunk_text(cleaned)):
+            records.append(
+                {
+                    "source_file": pdf_path.name,
+                    "page_number": page_num,
+                    "section_title": current_section,
+                    "chunk_index": c_idx,
+                    "content": chunk,
+                }
+            )
     return records
 
 
@@ -266,10 +264,10 @@ async def ensure_kb_indexed(
         if force:
             session.execute(delete(KBChunk).where(KBChunk.embed_model == active_model))
         for chunk, emb in zip(chunks, all_embeddings):
-            arr = np.asarray(emb, dtype=np.float32)
-            norm = float(np.linalg.norm(arr))
+            arr = array("f", [float(x) for x in emb])
+            norm = math.sqrt(sum(x * x for x in arr))
             if norm > 0:
-                arr = arr / norm
+                arr = array("f", (x / norm for x in arr))
             session.add(
                 KBChunk(
                     source_file=chunk["source_file"],
@@ -279,7 +277,7 @@ async def ensure_kb_indexed(
                     content=chunk["content"],
                     embed_model=active_model,
                     embedding=arr.tobytes(),
-                    embedding_json=json.dumps([round(float(x), 6) for x in arr.tolist()]),
+                    embedding_json=json.dumps([round(float(x), 6) for x in arr]),
                     embedding_dim=len(arr),
                     created_at=now,
                 )
@@ -406,13 +404,13 @@ async def retrieve_kb_chunks(
 
     cached_vec = _get_cached_query_embedding(embedder.provider_name, active_model, query)
     if cached_vec is not None:
-        q_vec = np.asarray(cached_vec, dtype=np.float32)
+        q_vec = array("f", [float(x) for x in cached_vec])
         embed_in_tokens = 0
         embed_cost = 0.0
         embed_dur = 0
     else:
         embed_res = await embedder.embed([query], model=active_model)
-        q_vec = np.asarray(embed_res.embeddings[0], dtype=np.float32)
+        q_vec = array("f", [float(x) for x in embed_res.embeddings[0]])
         _set_cached_query_embedding(embedder.provider_name, active_model, query, embed_res.embeddings[0])
         embed_in_tokens = embed_res.input_tokens
         cost_info = calculate_billable_cost(
@@ -439,17 +437,18 @@ async def retrieve_kb_chunks(
             duration_ms=embed_dur,
         )
 
-    q_norm = float(np.linalg.norm(q_vec))
+    q_norm = math.sqrt(sum(x * x for x in q_vec))
     if q_norm > 0:
-        q_vec = q_vec / q_norm
+        q_vec = array("f", (x / q_norm for x in q_vec))
 
     q_terms = _tokenize_keywords(query)
     scored: list[RetrievedChunk] = []
     for r in rows:
-        vec = np.frombuffer(r.embedding, dtype=np.float32)
+        vec = array("f")
+        vec.frombytes(r.embedding)
         if len(vec) != len(q_vec):
             continue
-        vec_score = float(np.dot(q_vec, vec))
+        vec_score = float(sum(a * b for a, b in zip(q_vec, vec)))
         doc_terms = _tokenize_keywords(f"{r.section_title} {r.content}")
         if q_terms:
             overlap = len(q_terms & doc_terms)

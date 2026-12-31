@@ -29,3 +29,6 @@ data/chroma/
 
 # OS / IDE
 .DS_Store
+
+# Vercel
+.vercel

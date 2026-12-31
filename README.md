@@ -2,9 +2,13 @@
 
 A full-stack, WhatsApp-style AI assistant built for the **Alumnx AI Labs FDE Talent Hunt**, covering all three mandatory challenge scopes:
 
-1. **Knowledge-Based Conversational Agent:** Local PDF RAG with page-level citations, grounded refusal, multi-turn conversation memory with rolling summaries, SSE streaming, and query/stage/conversation token + cost tracking.
-2. **Resume Analysis & Job Recommendations:** PDF/Word (`.pdf`, `.docx`, `.doc`) upload directly in chat with magic-byte validation, in-memory text extraction, structured profile extraction, multi-tool read-only **Alumnx Jobs MCP** discovery (`post_job` hard-blocked), deterministic hybrid ranking, strengths & skill-gap explanations, and genuine `https://alumnx.com/jobs/...` links.
-3. **Analytics Dashboard, Feedback & Sentiment:** Question categorization, separate `Human Provided` vs `AI Evaluated` sentiment, cache/provider/model token & cost breakdowns, admin-only live analytics, and clearly labeled synthetic **Demo Analytics** for evaluators.
+- **Live Deployment:** [https://alumnx-fde-agent-ten.vercel.app](https://alumnx-fde-agent-ten.vercel.app)
+- **GitHub Repository:** [https://github.com/vanshksingh/alumnx-fde-agent](https://github.com/vanshksingh/alumnx-fde-agent)
+- **Evaluator Login:** `Guest` / `Guest` (or click **Continue as Guest** to open an isolated workspace pre-seeded with 5 realistic conversations, a sample resume, ranked jobs, and live scoped analytics)
+
+1. **Knowledge-Based Conversational Agent:** PDF RAG with page-level citations, grounded refusal, multi-turn conversation memory with rolling summaries, SSE streaming, and query/stage/conversation token + cost tracking.
+2. **Resume Analysis & Job Recommendations:** PDF/Word (`.pdf`, `.docx`, `.doc`) upload directly in chat with magic-byte validation, in-memory text extraction (`pypdf` / `python-docx`), separate intern vs full-time experience extraction, multi-tool read-only **Alumnx Jobs MCP** discovery (`post_job` hard-blocked), deterministic hybrid ranking, strengths & skill-gap explanations, and genuine `https://alumnx.com/jobs/...` links.
+3. **Analytics Dashboard, Feedback & Sentiment:** Question categorization, separate `Human Provided` vs `AI Evaluated` sentiment, cache/provider/model token & cost breakdowns, live scoped analytics for `guest`/`user` accounts, and global analytics for `admin`.
 
 ## How It Works
 
@@ -31,7 +35,7 @@ flowchart LR
 - **Authentication & Isolation:**
   - Argon2id password hashing and opaque server-stored sessions (`HttpOnly`, `SameSite=Lax`, `Secure` in prod).
   - One-click **Continue as Guest** creates an isolated session with expiry and rate limits so judges can test immediately.
-  - Public registration strictly assigns `role="user"` (never `admin`). Live `/api/analytics` is admin-only; non-admins view `/api/analytics/demo` with clearly labeled synthetic data.
+  - Public registration strictly assigns `role="user"` (never `admin`). Guests and standard users view live analytics scoped to their own workspace; `admin` accounts view global analytics across all users.
 - **Security (PDF Rules):**
   - `ALUMNX_MCP_URL` stays strictly server-side in `.env` / Vercel env vars and is redacted from errors/logs.
   - MCP `post_job` is hard-blocked via both `BLOCKED_TOOLS` and an explicit read-only `ALLOWED_TOOLS` allowlist.
@@ -103,13 +107,15 @@ Summary (11 representative scenarios, `gpt-6-luna` standard tier, `tiktoken` cl1
 - **Per 10,000 turns:** `$3.33` baseline -> `$1.44` optimized (0% cache) -> `$0.89` optimized (80% cache)
 - Note: Our concise static RAG system prompt is 279 tokens (honestly below OpenAI's 1,024-token prefix caching minimum; we do not pad prompts artificially). Automatic prefix caching activates when longer history/context pushes the prefix above 1,024 tokens.
 
-## Vercel + Neon Deployment Checklist
+## Vercel + Neon Deployment Status
 
-1. Create a Neon PostgreSQL database and enable `pgvector` (handled by migration `0001_initial_schema`).
-2. Run migrations locally against Neon unpooled URL: `DATABASE_URL_UNPOOLED=... backend/.venv/bin/alembic upgrade head`.
-3. Run KB ingestion against Neon with the production embedding provider: `DATABASE_URL=... EMBEDDING_PROVIDER=openai OPENAI_API_KEY=... backend/.venv/bin/python -m backend.scripts.ingest_kb --force`.
-4. Set Vercel environment variables: `APP_ENV=production`, `AI_PROVIDER=openai`, `EMBEDDING_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL=gpt-6-luna`, `OPENAI_REASONING_EFFORT=none`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `ALUMNX_MCP_URL`, `SECURE_COOKIES=true`, `AUTO_INDEX_KB_ON_STARTUP=false`, optional `ADMIN_EMAIL` / `ADMIN_PASSWORD`, and `CORS_ORIGINS`.
-5. Deploy from Git (uses `vercel.json` and `api/index.py`).
+- **Vercel Project:** `lightning-5328/alumnx-fde-agent` (`https://alumnx-fde-agent-ten.vercel.app`)
+- **Neon PostgreSQL:** `alumnx-fde-db` (`sin1`, `pgvector` enabled, Alembic migration `0001_initial_schema` applied)
+- **Configured Prod Env Vars:** `APP_ENV=production`, `AI_PROVIDER=openai`, `OPENAI_MODEL=gpt-6-luna`, `OPENAI_REASONING_EFFORT=none`, `EMBEDDING_PROVIDER=openai`, `EMBEDDING_MODEL=text-embedding-3-small`, `SECURE_COOKIES=true`, `AUTO_INDEX_KB_ON_STARTUP=false`, `REQUIRE_MCP_CONSENT=false`, `ALUMNX_MCP_URL`, plus Neon `DATABASE_URL` / `DATABASE_URL_UNPOOLED`.
+- **Remaining before live LLM chat:**
+  1. Add `OPENAI_API_KEY` (or switch `AI_PROVIDER`/`EMBEDDING_PROVIDER` to `gemini` and add `GEMINI_API_KEY`) in Vercel Environment Variables and redeploy.
+  2. Run KB ingestion against Neon with the production embedding provider: `DATABASE_URL=... EMBEDDING_PROVIDER=openai OPENAI_API_KEY=... backend/.venv/bin/python -m backend.scripts.ingest_kb --force`.
+  3. Optionally set `ADMIN_EMAIL` / `ADMIN_PASSWORD` in Vercel if you want a seeded global admin account.
 
 ## Verification
 
