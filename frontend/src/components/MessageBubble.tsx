@@ -15,7 +15,6 @@ import {
   Meh,
   Smile,
   Sparkles,
-  User,
 } from 'lucide-react';
 import type { ChatMessage, FeedbackValue } from '../types';
 import { AssistantAvatar } from './AssistantAvatar';
@@ -51,8 +50,8 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
     const isResume = message.message_type === 'resume_upload';
     const ext = (message.metadata?.file_ext || '.pdf').replace('.', '').toUpperCase();
     return (
-      <div className="flex justify-end items-start gap-2 animate-wa-msg">
-        <div className="max-w-[82%] sm:max-w-[70%] rounded-2xl rounded-tr-sm bg-[#D9FDD3] dark:bg-[#005c4b] px-3.5 py-2.5 shadow-sm border border-emerald-200/70 dark:border-[#005c4b]">
+      <div className="flex justify-end animate-wa-msg">
+        <div className="max-w-[85%] sm:max-w-[72%] rounded-2xl rounded-tr-sm bg-[#D9FDD3] dark:bg-[#005c4b] px-3.5 py-2.5 shadow-sm border border-emerald-200/70 dark:border-[#005c4b]">
           {isResume ? (
             <div className="space-y-2">
               <div className="flex items-center gap-3 rounded-xl bg-white/75 dark:bg-[#025144] px-3 py-2.5 border border-emerald-200/80 dark:border-emerald-700/40">
@@ -88,12 +87,6 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
             <span>{formatTime(message.created_at)}</span>
             <CheckCheck className="h-3.5 w-3.5 text-sky-500 dark:text-sky-300" />
           </div>
-        </div>
-        <div
-          className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-700 text-white shadow-sm ring-1 ring-white/40"
-          aria-label="You"
-        >
-          <User className="h-4 w-4" />
         </div>
       </div>
     );
