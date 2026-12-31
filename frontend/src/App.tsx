@@ -692,7 +692,11 @@ export function App() {
                 <div className="min-w-0">
                   <div className="font-semibold text-sm truncate">Alumnx AI Labs Assistant</div>
                   <div className="text-[11px] text-emerald-100 flex items-center gap-2 truncate">
-                    <span>{ollamaHealthy ? 'online · local RAG & MCP' : 'Ollama offline'}</span>
+                    <span>
+                      {ollamaHealthy
+                        ? 'online · RAG & MCP'
+                        : `${(health?.ai_provider || 'Model').toUpperCase()} offline`}
+                    </span>
                     {activeDetail?.conversation?.active_resume && (
                       <span className="rounded bg-white/15 px-1.5 py-0.5 text-[10px]">
                         Resume: {activeDetail.conversation.active_resume.filename}

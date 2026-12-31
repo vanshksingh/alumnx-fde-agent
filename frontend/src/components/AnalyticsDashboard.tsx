@@ -374,7 +374,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                 <div>
                   <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Feedback Source</h2>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Explicitly differentiates Human Provided ratings vs Ollama AI-Evaluated sentiment
+                    Explicitly differentiates Human Provided ratings vs AI-Evaluated sentiment
                   </p>
                 </div>
 
@@ -396,7 +396,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
 
                   <div className="space-y-1.5">
                     <div className="flex justify-between text-xs">
-                      <span className="font-medium text-sky-700 dark:text-sky-300">AI Evaluated (Ollama)</span>
+                      <span className="font-medium text-sky-700 dark:text-sky-300">AI Evaluated</span>
                       <span className="font-bold text-slate-900 dark:text-[#e9edef]">
                         {data.feedback_source.ai_pct}% ({data.feedback_source.ai_evaluated})
                       </span>
@@ -459,13 +459,13 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                   <p className="text-xs text-slate-400 py-10 text-center">No stages logged yet.</p>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[640px] text-left text-xs">
+                    <table className="w-full text-left text-xs">
                       <thead className="border-b border-slate-200 dark:border-[#2a3942] text-slate-500 dark:text-slate-400">
                         <tr>
-                          <th className="py-1.5 font-medium">Stage</th>
-                          <th className="py-1.5 font-medium text-right">Calls</th>
-                          <th className="py-1.5 font-medium text-right">Tokens (In/Out)</th>
-                          <th className="py-1.5 font-medium text-right">Est. Cost</th>
+                          <th className="py-1.5 pr-2 font-medium">Stage</th>
+                          <th className="py-1.5 px-1.5 font-medium text-right">Calls</th>
+                          <th className="py-1.5 px-1.5 font-medium text-right">In / Out</th>
+                          <th className="py-1.5 pl-1.5 font-medium text-right">Cost</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-[#2a3942]">
