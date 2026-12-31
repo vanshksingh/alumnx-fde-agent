@@ -483,11 +483,90 @@ async def chat(payload: ChatRequest) -> dict[str, Any]:
             )
 
             intent = cat_res["intent"]
+            sub_tasks = cat_res.get("sub_tasks") or [{"intent": intent, "query": cat_res["search_keyword"] or user_text}]
             citations: list[dict[str, Any]] = []
             metadata: dict[str, Any] = {"category": cat_res["category"]}
             msg_type = "kb_answer"
 
-            if intent in {"job_search_keyword", "job_search_recent", "job_search_alumni"}:
+            if len(sub_tasks) > 1:
+                # Compound query decomposition: execute up to 3 sub-tasks and merge results
+                answer_sections: list[str] = []
+                all_jobs: list[dict[str, Any]] = []
+                seen_job_urls: set[str] = set()
+                seen_citation_pages: set[int] = set()
+                tool_trace: list[str] = []
+                all_grounded = True
+
+                for st in sub_tasks[:3]:
+                    st_intent = st["intent"]
+                    st_query = st["query"]
+                    if st_intent in {"job_search_keyword", "job_search_recent", "job_search_alumni"}:
+                        try:
+                            job_res = await _handle_keyword_job_search(
+                                conn,
+                                ollama,
+                                mcp,
+                                conversation_id=conv_id,
+                                assistant_msg_id=asst_msg_id,
+                                user_message=user_text,
+                                intent=st_intent,
+                                search_keyword=st_query,
+                                resume_profile=resume_profile,
+                                cfg=cfg,
+                            )
+                            tool_trace.append(job_res["tool_used"])
+                            answer_sections.append(job_res["answer"])
+                            for j in job_res["jobs"]:
+                                if j["apply_url"] not in seen_job_urls:
+                                    seen_job_urls.add(j["apply_url"])
+                                    all_jobs.append(j)
+                        except McpError as exc:
+                            answer_sections.append(f"Unable to query Alumnx Jobs MCP right now: {exc}")
+                    elif st_intent == "job_match_resume" and resume_raw_text and resume_profile:
+                        try:
+                            ranked = await mcp.discover_and_rank_jobs(
+                                conn,
+                                ollama,
+                                conversation_id=conv_id,
+                                message_id=asst_msg_id,
+                                resume_text=resume_raw_text,
+                                profile=resume_profile,
+                                preference_note=st_query,
+                            )
+                            tool_trace.append("discover_and_rank_jobs")
+                            for j in ranked["jobs"]:
+                                if j["apply_url"] not in seen_job_urls:
+                                    seen_job_urls.add(j["apply_url"])
+                                    all_jobs.append(j)
+                        except McpError as exc:
+                            answer_sections.append(f"Unable to query Alumnx Jobs MCP right now: {exc}")
+                    else:
+                        rag_res = await answer_with_rag(
+                            conn,
+                            ollama,
+                            conversation_id=conv_id,
+                            message_id=asst_msg_id,
+                            user_message=st_query,
+                            history=history,
+                            resume_context=resume_profile,
+                            jobs_context=jobs_context,
+                            settings=cfg,
+                        )
+                        tool_trace.append("search_knowledge_base")
+                        answer_sections.append(rag_res["answer"])
+                        all_grounded = all_grounded and bool(rag_res["grounded"])
+                        for c in rag_res["citations"]:
+                            if c["page_number"] not in seen_citation_pages:
+                                seen_citation_pages.add(c["page_number"])
+                                citations.append(c)
+
+                answer_text = "\n\n".join(s for s in answer_sections if s)
+                if all_jobs:
+                    msg_type = "job_recommendations"
+                    metadata["jobs"] = all_jobs
+                metadata["grounded"] = all_grounded
+                metadata["tool_trace"] = tool_trace
+            elif intent in {"job_search_keyword", "job_search_recent", "job_search_alumni"}:
                 try:
                     job_res = await _handle_keyword_job_search(
                         conn,

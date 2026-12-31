@@ -67,3 +67,15 @@ def test_rag_grounded_answer_and_out_of_kb_refusal(tmp_path: Path, monkeypatch: 
             or "does not" in ans3
             or "no information" in ans3
         )
+
+        # 4. Compound query decomposition (KB + MCP job search in one turn)
+        r4 = client.post(
+            "/api/chat",
+            json={"message": "What is the fee for the AI FDE Accelerator Standard plan, and also find React jobs?"},
+        )
+        assert r4.status_code == 200, r4.text
+        asst4 = r4.json()["assistant_message"]
+        assert "20,060" in asst4["content"] or "20060" in asst4["content"]
+        assert len(asst4["citations"]) >= 1
+        assert len(asst4["metadata"].get("jobs", [])) >= 1
+        assert len(asst4["metadata"].get("tool_trace", [])) >= 2

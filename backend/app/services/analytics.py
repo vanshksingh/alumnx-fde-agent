@@ -55,6 +55,26 @@ def _deterministic_category_and_intent(user_message: str) -> tuple[str | None, s
     return None, None, ""
 
 
+def _split_compound_subtasks(user_message: str) -> list[dict[str, str]]:
+    """Deterministically decompose compound queries (e.g. KB question + job search) into <=3 sub-tasks."""
+    parts = [
+        p.strip(" ,;.")
+        for p in re.split(r"\b(?:and\s+also|and\s+then|;\s*|\band\b(?=\s+(?:find|search|show|get|what|who|when|how|which|match|tell)))", user_message, flags=re.IGNORECASE)
+        if len(p.strip(" ,;.")) >= 4
+    ]
+    if len(parts) <= 1:
+        return []
+
+    sub_tasks: list[dict[str, str]] = []
+    for part in parts[:3]:
+        _, det_intent, det_kw = _deterministic_category_and_intent(part)
+        if det_intent in {"job_search_keyword", "job_search_recent", "job_search_alumni", "job_match_resume"}:
+            sub_tasks.append({"intent": det_intent, "query": det_kw or part})
+        else:
+            sub_tasks.append({"intent": "kb_qa", "query": part})
+    return sub_tasks
+
+
 async def categorize_question_with_ollama(
     conn: sqlite3.Connection,
     ollama: OllamaClient,
@@ -121,10 +141,15 @@ async def categorize_question_with_ollama(
         if det_kw:
             search_keyword = det_kw
 
+    sub_tasks = _split_compound_subtasks(user_message)
+    if not sub_tasks:
+        sub_tasks = [{"intent": intent, "query": search_keyword or user_message}]
+
     return {
         "category": category,
         "intent": intent,
         "search_keyword": search_keyword,
+        "sub_tasks": sub_tasks,
         "input_tokens": res.input_tokens,
         "output_tokens": res.output_tokens,
         "estimated_cost_usd": cost,
