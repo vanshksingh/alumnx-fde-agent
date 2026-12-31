@@ -364,3 +364,53 @@ def test_mcp_sse_parsing_redaction_schema_and_block(isolated_env):
         validate_resume_bytes("fake.pdf", b"not a real pdf", 1024 * 1024)
     assert validate_resume_bytes("ok.pdf", b"%PDF-1.7\ncontent", 1024 * 1024) == ".pdf"
     assert validate_resume_bytes("ok.docx", b"PK\x03\x04zipdata", 1024 * 1024) == ".docx"
+
+
+def test_reconcile_experience_separates_intern_from_full_time():
+    from backend.app.services.resume_parser import reconcile_experience
+    from backend.app.services.mcp_jobs import compute_heuristic_fit
+
+    # Case 1: LLM mistakenly tags an Intern role as 'full_time' + a college club role
+    intern_parsed = {
+        "experience_years": 1.5,
+        "full_time_experience_years": 1.5,
+        "internship_months": 0,
+        "experience_roles": [
+            {"title": "Software Engineer Intern", "type": "full_time", "duration_months": 6},
+            {"title": "AI Club Technical Lead", "type": "full_time", "duration_months": 12},
+        ],
+    }
+    res_intern = reconcile_experience(intern_parsed, "B.Tech student with 6 months internship")
+    assert res_intern["full_time_experience_years"] == 0.0
+    assert res_intern["experience_years"] == 0.0
+    assert res_intern["internship_months"] == 6.0
+    assert res_intern["experience_level"] == "fresher"
+    assert res_intern["has_only_internship_experience"] is True
+
+    # Case 2: Mixed candidate (2 yrs real FT + 6 mo internship)
+    mixed_parsed = {
+        "experience_roles": [
+            {"title": "Backend Engineer", "type": "full_time", "duration_months": 24},
+            {"title": "ML Intern", "type": "internship", "duration_months": 6},
+        ],
+    }
+    res_mixed = reconcile_experience(mixed_parsed, "Backend Engineer, 2 years full-time")
+    assert res_mixed["full_time_experience_years"] == 2.0
+    assert res_mixed["internship_months"] == 6.0
+    assert res_mixed["experience_level"] == "early_career"
+    assert res_mixed["has_only_internship_experience"] is False
+
+    # Case 3: Job scoring distinguishes intern-only vs 2-yr FT against a 2-5 yrs job
+    job = {
+        "title": "AI Engineer",
+        "company": "Acme",
+        "location": "India",
+        "mode": "remote",
+        "experience_required": "2-5 yrs",
+        "skills_required": ["Python", "RAG"],
+    }
+    fit_intern = compute_heuristic_fit(job, {**res_intern, "skills": ["Python", "RAG"]})
+    fit_ft = compute_heuristic_fit(job, {**res_mixed, "skills": ["Python", "RAG"]})
+    assert fit_ft["heuristic_score"] > fit_intern["heuristic_score"]
+    assert "internship" in fit_intern["exp_note"].lower()
+

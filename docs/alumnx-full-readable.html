@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Alumnx AI Labs - FDE Talent Hunt Architecture</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1600px;
+    height: 1000px;
+    overflow: hidden;
+    background: #f3f6f8;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+  }
+  .canvas {
+    position: relative;
+    width: 1600px;
+    height: 1000px;
+    display: flex;
+    flex-direction: column;
+    background:
+      radial-gradient(circle at 0% 0%, rgba(15, 118, 110, 0.06), transparent 36%),
+      radial-gradient(circle at 100% 100%, rgba(30, 41, 59, 0.05), transparent 40%),
+      #f4f6f9;
+  }
+
+  /* Header - Calm dark slate-teal anchor */
+  .header {
+    flex: 0 0 80px;
+    background: linear-gradient(125deg, #0f172a 0%, #132a2e 55%, #0f4c45 100%);
+    padding: 0 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #f8fafc;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.16);
+    position: relative;
+    z-index: 5;
+  }
+  .brand { display: flex; align-items: center; gap: 15px; }
+  .logo {
+    width: 46px; height: 46px; border-radius: 50%;
+    background: linear-gradient(135deg, #0f172a, #0f766e);
+    padding: 2px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .title { font-size: 26.4px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+  .subtitle { font-size: 16.8px; color: #cbd5e1; margin-top: 3px; font-weight: 500; }
+  .header-pills { display: flex; gap: 10px; }
+  .hpill {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 10px;
+    padding: 6px 14px;
+    text-align: center;
+  }
+  .hpill .val { font-size: 17.4px; font-weight: 800; line-height: 1.1; }
+  .hpill .val.am { color: #fcd34d; }
+  .hpill .val.em { color: #5eead4; }
+  .hpill .val.ro { color: #fda4af; }
+  .hpill .lbl { font-size: 13.3px; color: #cbd5e1; margin-top: 2px; text-transform: uppercase; letter-spacing: 0.05em; }
+
+  /* Semantic Color Key Bar */
+  .legend-bar {
+    flex: 0 0 30px;
+    margin: 10px 28px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    border-radius: 9px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    font-size: 14.7px;
+    font-weight: 600;
+    color: #334155;
+  }
+  .legend-group { display: flex; align-items: center; gap: 18px; }
+  .leg-item { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+  .dot.em { background: #0d9488; }
+  .dot.bl { background: #2563eb; }
+  .dot.am { background: #d97706; }
+  .dot.ro { background: #e11d48; }
+  .dot.sl { background: #475569; }
+  .leg-meta { font-size: 14.0px; color: #64748b; font-weight: 500; }
+
+  /* Swimlanes Grid - Mathematically contained, zero spill */
+  .lanes-grid {
+    flex: 1;
+    min-height: 0;
+    margin: 10px 28px 12px;
+    display: grid;
+    grid-template-columns: 256px 270px 1fr 372px;
+    gap: 28px;
+  }
+  .lane {
+    min-height: 0;
+    height: 100%;
+    border-radius: 16px;
+    border: 1px solid #dbe3ec;
+    background: #ffffff;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.035);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .lane-3 { background: #fafcfd; border-color: #cbd5e1; }
+
+  .lane-title {
+    font-size: 14.7px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #0f172a;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 9px;
+    border-bottom: 1.5px solid #e2e8f0;
+    margin-bottom: 11px;
+    flex-shrink: 0;
+  }
+  .lane-num {
+    width: 19px; height: 19px; border-radius: 5px;
+    background: #0f172a; color: #fff;
+    font-size: 14.7px; font-weight: 800;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  .lane-stack {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 0;
+  }
+  .lane-stack.tight { gap: 3px; }
+  .lane-2 .card { padding: 8px 11px; }
+  .lane-2 .card-body { font-size: 14.3px; line-height: 1.35; margin-top: 3px; }
+  .lane-2 .tag-row { margin-top: 5px; }
+
+  /* Cards: neutral white base + intentional 3.5px left semantic accent bar */
+  .card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 3.5px solid #64748b;
+    border-radius: 10px;
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    flex: 1;
+    min-height: 0;
+  }
+  .card.compact { flex: 0.78; }
+  .card.tall { flex: 1.15; }
+  .card.s-em { border-left-color: #0d9488; background: #f4fbfa; border-color: #ccebe6; border-left-color: #0d9488; }
+  .card.s-bl { border-left-color: #2563eb; background: #f5f9ff; border-color: #cfe0fb; border-left-color: #2563eb; }
+  .card.s-am { border-left-color: #d97706; background: #fffbf2; border-color: #f3dfb3; border-left-color: #d97706; }
+  .card.s-ro { border-left-color: #e11d48; background: #fff5f7; border-color: #f5cad4; border-left-color: #e11d48; }
+  .card.s-dark { background: #0f172a; border: 1px solid #1e293b; border-left: 3.5px solid #0d9488; color: #f1f5f9; flex: 0 0 auto; justify-content: flex-start; }
+
+  .card-title {
+    font-size: 17.1px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.22;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .card.s-dark .card-title { color: #ffffff; }
+  .card-body {
+    font-size: 14.3px;
+    color: #475569;
+    line-height: 1.35;
+    margin-top: 3.5px;
+  }
+  .card.s-dark .card-body { color: #cbd5e1; }
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 13.6px;
+    background: rgba(15, 23, 42, 0.06);
+    padding: 0.5px 3.5px;
+    border-radius: 4px;
+    color: #0f172a;
+  }
+  .card.s-dark code { background: rgba(255,255,255,0.1); color: #e2e8f0; }
+
+  .badge {
+    font-size: 12.3px;
+    font-weight: 800;
+    padding: 2px 6.5px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  .b-em { background: #ccfbf1; color: #115e59; }
+  .b-bl { background: #dbeafe; color: #1e40af; }
+  .b-am { background: #fef3c7; color: #92400e; }
+  .b-ro { background: #ffe4e6; color: #9f1239; }
+  .b-sl { background: #e2e8f0; color: #334155; }
+
+  .tag-row { display: flex; flex-wrap: wrap; gap: 4.5px; margin-top: 7px; }
+  .tag {
+    font-size: 13.0px; font-weight: 600;
+    background: #ffffff; color: #334155;
+    border: 1px solid #d7e0ea;
+    border-radius: 5px; padding: 2px 6px;
+  }
+  .tag.em { background: #f0fdfa; color: #0f766e; border-color: #99f6e4; }
+  .tag.bl { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+  .tag.am { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+  .tag.ro { background: #fff1f2; color: #be123c; border-color: #fecdd3; }
+
+  .step-arr {
+    text-align: center;
+    color: #64748b;
+    font-size: 15.6px;
+    font-weight: 800;
+    line-height: 14px;
+    flex-shrink: 0;
+  }
+
+  /* Lane 3 Scope Tracks */
+  .track {
+    border-radius: 12px;
+    padding: 12px 12px;
+    border: 1px solid;
+    border-top: 3.5px solid;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .track-rag { background: #f6fcfb; border-color: #c5e8e2; border-top-color: #0d9488; flex: 1.25; }
+  .track-job { background: #f6f9ff; border-color: #c9dcfa; border-top-color: #2563eb; flex: 1.25; }
+  .track-ana { background: #fffcf5; border-color: #f1dcb0; border-top-color: #d97706; flex: 0.72; }
+
+  .track-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 14.8px; font-weight: 800; letter-spacing: 0.04em;
+    text-transform: uppercase; margin-bottom: 9px;
+  }
+  .track-rag .track-head { color: #0f766e; }
+  .track-job .track-head { color: #1d4ed8; }
+  .track-ana .track-head { color: #b45309; }
+
+  .step-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .step-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 9px; }
+  .mini {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 9px 10px;
+    box-shadow: 0 1px 2px rgba(15,23,42,0.03);
+  }
+  .mini .mt { font-size: 15.1px; font-weight: 700; color: #0f172a; }
+  .mini .mb { font-size: 13.7px; color: #475569; margin-top: 3.5px; line-height: 1.38; }
+  .mini.gate { border: 1.5px solid #0d9488; background: #f0fdfa; }
+  .mini.sec { border: 1.5px solid #e11d48; background: #fff1f2; }
+
+  .flow-arrow-h {
+    text-align: center; font-size: 13.7px; font-weight: 700; color: #64748b; margin: 7px 0;
+  }
+
+  /* Provider Sub-cards */
+  .prov-box {
+    border-radius: 8px;
+    padding: 8px 10px;
+    border: 1px solid;
+  }
+  .prov-box .pt { font-size: 15.0px; font-weight: 700; }
+  .prov-box .pb { font-size: 13.6px; color: #cbd5e1; margin-top: 2.5px; line-height: 1.35; }
+  .prov-local { background: #102a27; border-color: #1f5c55; }
+  .prov-local .pt { color: #5eead4; }
+  .prov-gem { background: #172540; border-color: #2d4e85; }
+  .prov-gem .pt { color: #93c5fd; }
+  .prov-oai { background: #1e293b; border-color: #475569; }
+  .prov-oai .pt { color: #e2e8f0; }
+
+  /* Connectors SVG Overlay */
+  .connectors {
+    position: absolute;
+    inset: 0;
+    width: 1600px;
+    height: 1000px;
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  /* Footer Cache Strip */
+  .footer {
+    flex: 0 0 88px;
+    margin: 0 28px 16px;
+    background: #0f172a;
+    border-radius: 14px;
+    padding: 11px 18px;
+    color: #f1f5f9;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.2);
+  }
+  .footer-top {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 14.7px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: #5eead4;
+  }
+  .footer-note { font-size: 14.3px; font-weight: 500; text-transform: none; letter-spacing: 0; color: #cbd5e1; }
+  .prefix-row { display: flex; align-items: center; gap: 7px; }
+  .pbox {
+    flex: 1;
+    border-radius: 8px;
+    padding: 6.5px 10px;
+    font-size: 14.0px;
+    line-height: 1.25;
+    border: 1px solid;
+  }
+  .pbox strong { display: block; font-size: 14.4px; }
+  .pbox span { font-size: 12.9px; opacity: 0.85; }
+  .pbox.p-em { background: #102e2b; border-color: #0d9488; color: #ccfbf1; flex: 1.35; }
+  .pbox.p-sl { background: #1e293b; border-color: #475569; color: #e2e8f0; }
+  .pbox.p-bl { background: #172540; border-color: #2563eb; color: #dbeafe; }
+  .pbox.p-am { background: #2c210e; border-color: #d97706; color: #fef3c7; flex: 0.9; }
+  .parr { color: #94a3b8; font-weight: 800; font-size: 16.8px; }
+
+html,body,.canvas{height:auto!important;min-height:1000px;overflow:visible!important;width:1800px!important}
+.header{flex:none;min-height:110px}.legend-bar{flex:none;padding:8px 14px}
+.lanes-grid{grid-template-columns:300px 320px 1fr 400px;gap:28px;flex:none}
+.lane{height:auto;overflow:visible}.card,.track{flex:1 0 auto!important}
+.footer{flex:none;gap:12px}.footer-top{gap:20px}.badge{font-size:11px}
+.connectors{width:1800px!important;height:100%!important}
+</style>
+</head>
+<body>
+<div class="canvas">
+  <!-- Header -->
+  <header class="header">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 64 64" width="40" height="40" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="32" cy="32" r="30" fill="#0B141A" />
+          <path d="M32 12L49 48H41.5L32 27.5L22.5 48H15L32 12Z" fill="#FFFFFF" />
+          <circle cx="32" cy="38" r="5.5" fill="#F59E0B" />
+          <circle cx="32" cy="38" r="2.5" fill="#FEF3C7" />
+        </svg>
+      </div>
+      <div>
+        <div class="title">Alumnx AI Labs &middot; FDE Talent Hunt Agent Architecture</div>
+        <div class="subtitle">Local-First Ollama Development &middot; Vercel + Neon PostgreSQL Production &middot; Strictly Read-Only Alumnx Jobs MCP</div>
+      </div>
+    </div>
+    <div class="header-pills">
+      <div class="hpill"><div class="val am">-48.5%</div><div class="lbl">LLM Calls</div></div>
+      <div class="hpill"><div class="val am">-63.7%</div><div class="lbl">Total Tokens</div></div>
+      <div class="hpill"><div class="val em">$0.89 / 10k</div><div class="lbl">GPT-6 Luna (80% Hit)</div></div>
+      <div class="hpill"><div class="val ro">BLOCKED</div><div class="lbl">MCP post_job</div></div>
+    </div>
+  </header>
+
+  <!-- Intentional Semantic Color Key -->
+  <div class="legend-bar">
+    <div class="legend-group">
+      <span style="text-transform:uppercase; font-size: 13.3px; letter-spacing:0.06em; color:#64748b;">Color Key:</span>
+      <span class="leg-item"><span class="dot em"></span>Grounded Knowledge &amp; RAG</span>
+      <span class="leg-item"><span class="dot bl"></span>External Jobs &amp; MCP Data</span>
+      <span class="leg-item"><span class="dot am"></span>Telemetry, Cost &amp; Analytics</span>
+      <span class="leg-item"><span class="dot ro"></span>Security, Auth &amp; Hard Blocks</span>
+      <span class="leg-item"><span class="dot sl"></span>UI Shell, Routing &amp; Storage</span>
+    </div>
+    <span class="leg-meta">Solid arrow = primary request flow &middot; Dashed arrow = secondary / cross-track call</span>
+  </div>
+
+  <!-- Main 4-Lane Grid -->
+  <div class="lanes-grid">
+  <!-- LANE 1: Client & Experience -->
+  <section class="lane lane-1">
+    <div class="lane-title"><span class="lane-num">1</span> Client &amp; Experience</div>
+    <div class="lane-stack">
+      <div id="c-user" class="card s-ro">
+        <div class="card-title">User / Judge Evaluator <span class="badge b-ro">Identity</span></div>
+        <div class="card-body">
+          Instant <strong>Continue as Guest</strong> creates an isolated, expiring session so judges can test immediately without signing up. Registered accounts get persistent private history.
+        </div>
+        <div class="tag-row">
+          <span class="tag em">Guest Mode</span>
+          <span class="tag">User Role</span>
+          <span class="tag ro">Admin Role</span>
+        </div>
+      </div>
+
+      <div id="c-spa" class="card tall">
+        <div class="card-title">WhatsApp-Style React SPA <span class="badge b-sl">Vite + TS</span></div>
+        <div class="card-body">
+          Locked-viewport chat with progressive SSE streaming, Day/Night mode, single-permission Web Speech API voice input with live grey equalizer, and searchable conversation history sidebar.
+        </div>
+        <div class="tag-row">
+          <span class="tag">SSE Deltas</span>
+          <span class="tag bl">Resume Upload</span>
+          <span class="tag em">Page Citations</span>
+          <span class="tag bl">Job Cards</span>
+          <span class="tag am">Token Pills</span>
+          <span class="tag am">Feedback UI</span>
+        </div>
+      </div>
+
+      <div id="c-analytics-ui" class="card s-am">
+        <div class="card-title">Analytics Dashboard <span class="badge b-am">Dual View</span></div>
+        <div class="card-body">
+          Question categories, Human vs AI sentiment donut, feedback source split, token/cost trends, provider cache hit %, latency, and conversation drill-down with JSON export.
+        </div>
+        <div class="tag-row">
+          <span class="tag ro">Admin: Live Data</span>
+          <span class="tag am">Guest: Demo Data</span>
+        </div>
+      </div>
+
+      <div class="card compact">
+        <div class="card-title">UX &amp; Responsive Design</div>
+        <div class="card-body">
+          Mobile drawer sidebar, stacked job cards, zero horizontal overflow, clickable links &amp; <code>mailto:</code> addresses, smooth CSS motion, and clear empty/error states.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LANE 2: API, Auth & Routing -->
+  <section class="lane lane-2">
+    <div class="lane-title"><span class="lane-num">2</span> API, Auth &amp; Routing</div>
+    <div class="lane-stack tight">
+      <div id="c-fastapi" class="card">
+        <div class="card-title">FastAPI Application <span class="badge b-sl">v2.0</span></div>
+        <div class="card-body">
+          Deployed on Vercel via <code>api/index.py</code> or locally via Uvicorn. Exposes JSON &amp; SSE streaming endpoints plus <code>/api/health</code> &amp; <code>/api/ready</code> readiness probes.
+        </div>
+        <div class="tag-row">
+          <span class="tag">/api/chat/stream</span>
+          <span class="tag">/api/auth/*</span>
+          <span class="tag am">/api/analytics</span>
+        </div>
+      </div>
+
+      <div class="step-arr">&darr;</div>
+
+      <div class="card s-ro tall">
+        <div class="card-title">Auth &amp; Security Guard <span class="badge b-ro">Strict</span></div>
+        <div class="card-body">
+          <strong>Argon2id</strong> password hashing, opaque SHA-256 hashed DB sessions inside <code>HttpOnly; SameSite=Lax; Secure</code> cookies, CSRF Origin verification, DB-backed rate limits, and ownership checks returning <code>404</code> on cross-user access.
+        </div>
+        <div class="tag-row">
+          <span class="tag ro">No localStorage tokens</span>
+          <span class="tag ro">Admin-only live analytics</span>
+          <span class="tag ro">No raw resume logs</span>
+        </div>
+      </div>
+
+      <div class="step-arr">&darr;</div>
+
+      <div id="c-router" class="card s-em tall">
+        <div class="card-title">Deterministic-First Router <span class="badge b-em">Cost Saver</span></div>
+        <div class="card-body">
+          Classifies intent and decomposes compound queries into &le;3 sub-tasks (e.g. KB fee question + React job search in one turn). Invokes the fast LLM model only when ambiguous.
+        </div>
+        <div class="tag-row">
+          <span class="tag em">0-tok Greetings</span>
+          <span class="tag em">0-tok Job Summaries</span>
+          <span class="tag am">Fast Model Fallback</span>
+        </div>
+      </div>
+
+      <div class="step-arr">&darr;</div>
+
+      <div class="card compact">
+        <div class="card-title">Rolling Conversation Memory</div>
+        <div class="card-body">
+          Compacts older turns into <code>conversation_summaries</code> only when new un-summarized turns accrue, paired with the last 4 clipped messages to cap prompt growth.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LANE 3: Core Agentic Pipelines -->
+  <section class="lane lane-3">
+    <div class="lane-title"><span class="lane-num">3</span> Three Mandatory Challenge Scopes (Agentic Pipelines)</div>
+    <div class="lane-stack">
+      <!-- Track A: Scope 1 RAG -->
+      <div id="t-rag" class="track track-rag">
+        <div class="track-head">
+          <span>Scope 1 &middot; Grounded Knowledge-Base Agent (Overview PDF)</span>
+          <span class="badge b-em">52 Indexed Chunks</span>
+        </div>
+        <div class="step-grid-3">
+          <div class="mini">
+            <div class="mt">1. Embed &amp; Cache</div>
+            <div class="mb">Query embedding with 256-entry LRU cache. Domain synonym enrichment for short follow-ups.</div>
+          </div>
+          <div class="mini">
+            <div class="mt">2. Hybrid Retrieval</div>
+            <div class="mb">0.72 cosine + 0.28 lexical scoring, Jaccard dedup, strict 1,300-token context budget.</div>
+          </div>
+          <div class="mini gate">
+            <div class="mt">3. Evidence Gate</div>
+            <div class="mb">Independent KB threshold (<code>0.34</code> hybrid / <code>0.44</code> vec). Resume NEVER bypasses refusal.</div>
+          </div>
+        </div>
+        <div class="flow-arrow-h">&darr; XML-fenced data isolation &middot; Anti prompt-injection guard &darr;</div>
+        <div class="step-grid-2">
+          <div class="mini">
+            <div class="mt">4. Cache-Aware Streaming Answer</div>
+            <div class="mb">Static system prefix first; deterministic page ordering; natural first-person Alumnx framing (no meta-phrases).</div>
+          </div>
+          <div class="mini">
+            <div class="mt">5. Citation Verification</div>
+            <div class="mb">Rejects any fabricated page reference; returns up to 3 verified excerpts with page &amp; section metadata.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Track B: Scope 2 Resume & MCP -->
+      <div id="t-job" class="track track-job">
+        <div class="track-head">
+          <span>Scope 2 &middot; Resume Analysis &amp; Alumnx Jobs Ranking</span>
+          <span class="badge b-bl">Read-Only MCP</span>
+        </div>
+        <div class="step-grid-3">
+          <div class="mini sec">
+            <div class="mt">1. Validate &amp; Extract</div>
+            <div class="mb">Checks magic bytes (<code>%PDF-</code>, <code>PK..</code>, DOC) &amp; &le;10 MB limit. In-memory serverless-safe parsing.</div>
+          </div>
+          <div class="mini">
+            <div class="mt">2. Profile Structuring</div>
+            <div class="mb">LLM extracts skills, roles, level &amp; years (regex fallback). Zero raw resume logging.</div>
+          </div>
+          <div class="mini">
+            <div class="mt">3. Multi-Tool MCP</div>
+            <div class="mb">Calls <code>search_jobs_by_resume</code>, <code>match_jobs</code> &amp; <code>search_jobs_by_keyword</code>. Schema checked.</div>
+          </div>
+        </div>
+        <div class="flow-arrow-h">&darr; Deduplicate by URL/ID &middot; Enforce <code>https://alumnx.com/jobs/*</code> &darr;</div>
+        <div class="step-grid-2">
+          <div class="mini">
+            <div class="mt">4. Deterministic Fit Score</div>
+            <div class="mb">Authoritative weighted formula: skill overlap, experience bounds, portal match %, title &amp; caption preference boost.</div>
+          </div>
+          <div class="mini">
+            <div class="mt">5. LLM Explanations Only</div>
+            <div class="mb">Generates concise strengths &amp; missing qualifications grounded strictly in matched/missing skills.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Track C: Scope 3 Analytics -->
+      <div id="t-ana" class="track track-ana">
+        <div class="track-head">
+          <span>Scope 3 &middot; Analytics, Feedback &amp; Cost Telemetry</span>
+          <span class="badge b-am">Human vs AI Split</span>
+        </div>
+        <div class="step-grid-3">
+          <div class="mini">
+            <div class="mt">1. Question Categories</div>
+            <div class="mb">6 rubric categories (Programs, Jobs, Cohorts, Career, Projects, General) logged per turn.</div>
+          </div>
+          <div class="mini">
+            <div class="mt">2. Dual Sentiment</div>
+            <div class="mb">Explicit <strong>Human Provided</strong> rating kept strictly separate from <strong>AI Evaluated</strong> inference.</div>
+          </div>
+          <div class="mini">
+            <div class="mt">3. Stage &amp; Cache Meter</div>
+            <div class="mb">Logs input, cached read, cache write, output, reasoning, MCP calls &amp; latency per stage.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LANE 4: Providers, MCP & Persistence -->
+  <section class="lane lane-4">
+    <div class="lane-title"><span class="lane-num">4</span> Providers, MCP &amp; Data</div>
+    <div class="lane-stack">
+      <div id="c-providers" class="card s-dark">
+        <div class="card-title">Inference Provider Layer <span class="badge b-em">No Fallback</span></div>
+        <div class="card-body">
+          Independent <code>AI_PROVIDER</code> &amp; <code>EMBEDDING_PROVIDER</code>. Returns HTTP <code>503</code> if unavailable.
+        </div>
+        <div style="margin-top: 9px; display: grid; gap: 7px;">
+          <div class="prov-box prov-local">
+            <div class="pt">LOCAL DEV &middot; Ollama ($0.00 actual)</div>
+            <div class="pb"><code>qwen3.5:4b</code> (think=false) + <code>nomic-embed-text</code></div>
+          </div>
+          <div class="prov-box prov-gem">
+            <div class="pt">PROD DEFAULT &middot; Google Gemini (google-genai)</div>
+            <div class="pb"><code>gemini-3.8-flash</code> / <code>gemini-4-hydrogen</code> (implicit cache)</div>
+          </div>
+          <div class="prov-box prov-oai">
+            <div class="pt">PROD ALT &middot; OpenAI Responses API</div>
+            <div class="pb"><code>gpt-6-luna</code> (<code>reasoning.effort=none</code>) + <code>text-embedding-3-small</code><br/>$0.10 in &middot; $0.01 cached &middot; $0.125 write &middot; $0.50 out / 1M</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="c-mcp" class="card s-bl">
+        <div class="card-title">Alumnx Jobs MCP Server <span class="badge b-ro">post_job Blocked</span></div>
+        <div class="card-body">
+          Streamable HTTP (<code>JSON</code> &amp; <code>SSE</code>), live <code>inputSchema</code> validation, backoff retries, and secret URL redaction. URL stored server-side only in <code>ALUMNX_MCP_URL</code>.
+        </div>
+        <div class="tag-row">
+          <span class="tag bl">search_jobs_by_resume</span>
+          <span class="tag bl">search_jobs_by_keyword</span>
+          <span class="tag bl">match_jobs</span>
+          <span class="tag bl">get_recent_jobs</span>
+          <span class="tag bl">get_alumni_jobs</span>
+          <span class="tag ro">&times; post_job</span>
+        </div>
+      </div>
+
+      <div id="c-db" class="card tall">
+        <div class="card-title">Database &amp; Migrations <span class="badge b-sl">Alembic</span></div>
+        <div class="card-body">
+          <strong>Prod:</strong> Neon PostgreSQL + <code>pgvector</code> (<code>NullPool</code> pooled runtime, unpooled URL for Alembic migrations).<br/>
+          <strong>Local:</strong> SQLite (zero external setup).<br/>
+          <strong>10 Tables:</strong> <code>users</code>, <code>sessions</code>, <code>conversations</code>, <code>conversation_summaries</code>, <code>messages</code>, <code>token_usage_logs</code>, <code>resumes</code>, <code>job_recommendations</code>, <code>kb_chunks</code>, <code>rate_limit_buckets</code>.
+        </div>
+      </div>
+
+      <div class="card s-em compact">
+        <div class="card-title">Explicit KB Ingestion CLI <span class="badge b-em">Repeatable</span></div>
+        <div class="card-body">
+          <code>python -m backend.scripts.ingest_kb --force</code> runs out-of-band in production so serverless cold starts stay fast.
+        </div>
+      </div>
+    </div>
+  </section>
+  </div>
+
+  <!-- Crisp SVG Connectors (dynamically aligned to exact card edges) -->
+  <svg id="connectors" class="connectors" viewBox="0 0 1600 1000" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arr-em" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d9488" />
+      </marker>
+      <marker id="arr-bl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+      </marker>
+      <marker id="arr-am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706" />
+      </marker>
+    </defs>
+  </svg>
+
+
+  <!-- Footer: Cache-Aware Prompt Prefix Ribbon -->
+  <footer class="footer">
+    <div class="footer-top">
+      <span>Cache-Aware Prompt Prefix Order (Maximizes Automatic Prefix Caching on Gemini 4 &amp; GPT-6 Luna)</span>
+      <span class="footer-note">Benchmark (gpt-6-luna): $3.33 baseline &rarr; $1.44 (0% hit) / $0.89 (80% hit) per 10,000 turns &middot; Static prefix: 279 tok (no artificial padding)</span>
+    </div>
+    <div class="prefix-row">
+      <div class="pbox p-em"><strong>1. Static System Prefix</strong><span>Persona, grounding &amp; safety rules (fixed)</span></div>
+      <div class="parr">&rarr;</div>
+      <div class="pbox p-sl"><strong>2. Rolling Summary</strong><span>Durable facts from older turns</span></div>
+      <div class="parr">&rarr;</div>
+      <div class="pbox p-sl"><strong>3. Last 4 Turns</strong><span>Recent continuity window</span></div>
+      <div class="parr">&rarr;</div>
+      <div class="pbox p-em"><strong>4. Ordered KB Chunks</strong><span>Deduped, &le;1,300 tok, page-sorted</span></div>
+      <div class="parr">&rarr;</div>
+      <div class="pbox p-bl"><strong>5. Resume Context*</strong><span>Only on resume/job follow-ups</span></div>
+      <div class="parr">&rarr;</div>
+      <div class="pbox p-am"><strong>6. User Question</strong><span>Fenced inside XML data tags</span></div>
+    </div>
+  </footer>
+</div>
+  <script>
+    (function drawConnectors() {
+      const svg = document.getElementById('connectors');
+      const canvasRect = document.querySelector('.canvas').getBoundingClientRect();
+      const ns = 'http://www.w3.org/2000/svg';
+      svg.setAttribute('viewBox', `0 0 ${canvasRect.width} ${canvasRect.height}`);
+
+      function box(id) {
+        const r = document.getElementById(id).getBoundingClientRect();
+        return {
+          l: r.left - canvasRect.left,
+          r: r.right - canvasRect.left,
+          t: r.top - canvasRect.top,
+          b: r.bottom - canvasRect.top,
+          h: r.height,
+        };
+      }
+
+      function connect(fromId, toId, opts) {
+        const a = box(fromId);
+        const b = box(toId);
+        const x1 = a.r + 1;
+        const y1 = a.t + a.h * (opts.fromFrac ?? 0.5);
+        const x2 = b.l - 1;
+        const y2 = b.t + b.h * (opts.toFrac ?? 0.5);
+        const stub = 10;
+        const mx = (x1 + x2 - stub) / 2;
+        const d = (Math.abs(y1 - y2) < 2)
+          ? `M ${x1} ${y1} L ${x2} ${y2}`
+          : `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2 - stub} ${y2} L ${x2} ${y2}`;
+
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', opts.color);
+        path.setAttribute('stroke-width', opts.width || '2.2');
+        path.setAttribute('stroke-linecap', 'round');
+        if (opts.dash) path.setAttribute('stroke-dasharray', opts.dash);
+        path.setAttribute('marker-end', `url(#${opts.marker})`);
+        svg.appendChild(path);
+      }
+
+      // Lane 1 -> Lane 2 (SPA + Analytics -> FastAPI)
+      connect('c-spa', 'c-fastapi', { color: '#0d9488', marker: 'arr-em', fromFrac: 0.35, toFrac: 0.40 });
+      connect('c-analytics-ui', 'c-fastapi', { color: '#d97706', marker: 'arr-am', fromFrac: 0.45, toFrac: 0.68, dash: '5 3', width: '1.9' });
+
+      // Lane 2 Router -> Lane 3 Scope Tracks
+      connect('c-router', 't-rag', { color: '#0d9488', marker: 'arr-em', fromFrac: 0.25, toFrac: 0.50 });
+      connect('c-router', 't-job', { color: '#2563eb', marker: 'arr-bl', fromFrac: 0.52, toFrac: 0.46 });
+      connect('c-router', 't-ana', { color: '#d97706', marker: 'arr-am', fromFrac: 0.80, toFrac: 0.50 });
+
+      // Lane 3 Tracks -> Lane 4 Providers / MCP / DB
+      connect('t-rag', 'c-providers', { color: '#0d9488', marker: 'arr-em', fromFrac: 0.50, toFrac: 0.42 });
+      connect('t-job', 'c-providers', { color: '#2563eb', marker: 'arr-bl', fromFrac: 0.26, toFrac: 0.76, dash: '5 3', width: '1.9' });
+      connect('t-job', 'c-mcp', { color: '#2563eb', marker: 'arr-bl', fromFrac: 0.58, toFrac: 0.50 });
+      connect('t-ana', 'c-db', { color: '#d97706', marker: 'arr-am', fromFrac: 0.50, toFrac: 0.55 });
+    })();
+  </script>
+</body>
+</html>

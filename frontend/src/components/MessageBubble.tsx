@@ -39,7 +39,11 @@ const STAGE_LABELS: Record<string, string> = {
 
 function formatTime(iso: string): string {
   try {
-    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (!iso) return '';
+    // SQLite returns naive UTC ISO strings without a trailing 'Z' or offset; treat them as UTC.
+    const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso.trim());
+    const normalized = hasTz ? iso.trim() : `${iso.trim()}Z`;
+    return new Date(normalized).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   } catch {
     return '';
   }
@@ -62,9 +66,9 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
     const ext = (message.metadata?.file_ext || '.pdf').replace('.', '').toUpperCase();
     return (
       <div className="flex justify-end animate-wa-msg">
-        <div className="max-w-[85%] sm:max-w-[72%] rounded-2xl rounded-tr-sm bg-[#D9FDD3] dark:bg-[#005c4b] px-3.5 py-2.5 shadow-sm border border-emerald-200/70 dark:border-[#005c4b]">
+        <div className="max-w-[85%] sm:max-w-[72%] rounded-2xl rounded-tr-sm bg-[#D9FDD3] dark:bg-[#005c4b] px-3 py-2 shadow-sm border border-emerald-200/70 dark:border-[#005c4b]">
           {isResume ? (
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <div className="flex items-center gap-3 rounded-xl bg-white/75 dark:bg-[#025144] px-3 py-2.5 border border-emerald-200/80 dark:border-emerald-700/40">
                 <div
                   className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white ${
@@ -83,21 +87,34 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
                 </div>
                 <FileText className="h-4 w-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
               </div>
-              {message.metadata?.note && (
-                <p className="whitespace-pre-wrap text-[14px] leading-relaxed text-slate-900 dark:text-[#e9edef]">
-                  {message.metadata.note}
-                </p>
+              {message.metadata?.note ? (
+                <div className="flex flex-wrap items-end justify-between gap-x-2.5 gap-y-0.5 px-0.5">
+                  <p className="whitespace-pre-wrap text-[14px] leading-snug text-slate-900 dark:text-[#e9edef] min-w-0">
+                    {message.metadata.note}
+                  </p>
+                  <span className="ml-auto inline-flex items-center gap-1 shrink-0 text-[10.5px] leading-none text-slate-500 dark:text-emerald-200/75 pb-[1px]">
+                    <span>{formatTime(message.created_at)}</span>
+                    <CheckCheck className="h-3.5 w-3.5 text-sky-500 dark:text-sky-300" />
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-end gap-1 text-[10.5px] leading-none text-slate-500 dark:text-emerald-200/75 px-0.5">
+                  <span>{formatTime(message.created_at)}</span>
+                  <CheckCheck className="h-3.5 w-3.5 text-sky-500 dark:text-sky-300" />
+                </div>
               )}
             </div>
           ) : (
-            <p className="whitespace-pre-wrap text-[14px] leading-relaxed text-slate-900 dark:text-[#e9edef]">
-              {message.content}
-            </p>
+            <div className="flex flex-wrap items-end justify-end gap-x-2.5 gap-y-0.5">
+              <p className="whitespace-pre-wrap text-[14px] leading-snug text-slate-900 dark:text-[#e9edef] min-w-0 flex-1">
+                {message.content}
+              </p>
+              <span className="ml-auto inline-flex items-center gap-1 shrink-0 text-[10.5px] leading-none text-slate-500 dark:text-emerald-200/75 pb-[1px]">
+                <span>{formatTime(message.created_at)}</span>
+                <CheckCheck className="h-3.5 w-3.5 text-sky-500 dark:text-sky-300" />
+              </span>
+            </div>
           )}
-          <div className="mt-1 flex items-center justify-end gap-1 text-[11px] text-slate-500 dark:text-emerald-200/75">
-            <span>{formatTime(message.created_at)}</span>
-            <CheckCheck className="h-3.5 w-3.5 text-sky-500 dark:text-sky-300" />
-          </div>
         </div>
       </div>
     );
@@ -125,7 +142,10 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
                 Extracted Resume Profile: {profile.candidate_name}
               </div>
               <span className="rounded-full bg-emerald-100 dark:bg-emerald-900/50 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
-                {profile.experience_years} yrs · {profile.experience_level.replace('_', ' ')}
+                {(profile.full_time_experience_years ?? profile.experience_years)} yrs FT
+                {(profile.internship_months ?? 0) > 0 ? ` · ${profile.internship_months} mo intern` : ''}
+                {' · '}
+                {profile.experience_level.replace('_', ' ')}
               </span>
             </div>
             {profile.summary && (

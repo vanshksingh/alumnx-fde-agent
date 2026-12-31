@@ -251,7 +251,14 @@ def compute_heuristic_fit(
     else:
         skill_score = min(90.0, 45.0 + title_score * 0.45)
 
-    cand_exp = float(profile.get("experience_years") or 0.0)
+    ft_raw = profile.get("full_time_experience_years")
+    cand_exp = float(ft_raw if ft_raw is not None else (profile.get("experience_years") or 0.0))
+    intern_mo = float(profile.get("internship_months") or 0.0)
+    cand_label = (
+        f"{cand_exp:g} yrs full-time ({intern_mo:g} mo internship)"
+        if intern_mo > 0
+        else f"{cand_exp:g} yrs full-time"
+    )
     bounds = _parse_exp_bounds(job.get("experience_required", ""))
     exp_note = ""
     if bounds is None:
@@ -260,14 +267,14 @@ def compute_heuristic_fit(
         lo, hi = bounds
         if lo <= cand_exp <= hi:
             exp_score = 100.0
-            exp_note = f"Experience ({cand_exp:g} yrs) matches {job['experience_required']}"
+            exp_note = f"Experience ({cand_label}) matches {job['experience_required']}"
         elif cand_exp < lo:
             gap = lo - cand_exp
             exp_score = max(15.0, 85.0 - gap * 18.0)
-            exp_note = f"Requires {job['experience_required']} (candidate has ~{cand_exp:g} yrs)"
+            exp_note = f"Requires {job['experience_required']} full-time (candidate has {cand_label})"
         else:
             exp_score = max(45.0, 90.0 - (cand_exp - hi) * 8.0)
-            exp_note = f"Exceeds {job['experience_required']} ({cand_exp:g} yrs)"
+            exp_note = f"Exceeds {job['experience_required']} ({cand_label})"
 
     portal_pct = job.get("portal_match_pct")
     multi_source_bonus = 6.0 if len(job.get("source_tools", [])) > 1 else 0.0
@@ -552,7 +559,9 @@ class McpJobsClient:
                 "role": "user",
                 "content": (
                     f"CANDIDATE:\nSkills: {', '.join(profile.get('skills', [])[:18])}\n"
-                    f"Experience: {profile.get('experience_years', 0)} yrs ({profile.get('experience_level')})\n"
+                    f"Experience: {profile.get('full_time_experience_years', profile.get('experience_years', 0))} yrs full-time"
+                    + (f", {profile.get('internship_months'):g} mo internship" if (profile.get('internship_months') or 0) > 0 else "")
+                    + f" ({profile.get('experience_level')})\n"
                     f"Summary: {profile.get('summary', '')[:300]}\n"
                     + (f"NOTE: {preference_note}\n" if preference_note.strip() else "")
                     + f"\nSCORED JOBS:\n{json.dumps(compact_jobs)}"

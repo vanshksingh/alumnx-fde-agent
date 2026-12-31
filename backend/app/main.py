@@ -1220,9 +1220,16 @@ async def upload_resume(
                         created_at=now_a,
                     )
                 )
+                ft_yrs = profile.get('full_time_experience_years', profile.get('experience_years', 0))
+                intern_mo = profile.get('internship_months') or 0
+                exp_summary = (
+                    f"{ft_yrs:g} yrs full-time, {intern_mo:g} mo internship"
+                    if intern_mo > 0
+                    else f"{ft_yrs:g} yrs full-time experience"
+                )
                 summary_reply = (
                     f"Thanks for sharing **{filename}**! I analyzed your profile "
-                    f"({profile.get('experience_years', 0):g} yrs experience, {len(profile.get('skills', []))} key skills) "
+                    f"({exp_summary}, {len(profile.get('skills', []))} key skills) "
                     f"and ranked the top **{len(ranked_jobs)}** matching opportunities from Alumnx Jobs below."
                 )
             elif mcp_error_msg:

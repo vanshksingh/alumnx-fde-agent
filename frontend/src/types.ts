@@ -52,6 +52,9 @@ export interface ConversationTokenSummary {
 export interface ResumeProfile {
   candidate_name: string;
   experience_years: number;
+  full_time_experience_years?: number;
+  internship_months?: number;
+  has_only_internship_experience?: boolean;
   experience_level: string;
   skills: string[];
   target_roles: string[];
