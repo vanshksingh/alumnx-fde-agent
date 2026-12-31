@@ -108,6 +108,7 @@ export function App() {
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [daysFilter, setDaysFilter] = useState<number | null>(null);
+  const detailCacheRef = useRef<Record<string, ConversationDetail>>({});
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -150,16 +151,25 @@ export function App() {
 
   const openConversation = useCallback(async (id: string) => {
     setErrorBanner(null);
+    const cached = detailCacheRef.current[id];
+    setActiveConvId(id);
+    setView('chat');
+    setSidebarOpen(false);
+    if (cached) {
+      setActiveDetail(cached);
+      setMessages(cached.messages);
+      setConvTokens(cached.conversation.token_summary);
+    }
     try {
       const detail = await fetchConversationDetail(id);
-      setActiveConvId(id);
+      detailCacheRef.current[id] = detail;
       setActiveDetail(detail);
       setMessages(detail.messages);
       setConvTokens(detail.conversation.token_summary);
-      setView('chat');
-      setSidebarOpen(false);
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Failed to load conversation.');
+      if (!cached) {
+        setErrorBanner(err instanceof Error ? err.message : 'Failed to load conversation.');
+      }
     }
   }, []);
 

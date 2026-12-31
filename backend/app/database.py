@@ -10,7 +10,6 @@ from typing import Any
 
 from sqlalchemy import Engine, create_engine, event, select, text
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import NullPool
 
 from .config import Settings, get_settings
 from .db_models import Base, TokenUsageLog
@@ -38,8 +37,10 @@ def get_engine(settings: Settings | None = None) -> Engine:
     if url.startswith("postgresql"):
         kwargs: dict[str, Any] = {"pool_pre_ping": True}
         if cfg.is_serverless:
-            # Neon pooled endpoint + NullPool avoids leaking connections across Vercel invocations
-            kwargs["poolclass"] = NullPool
+            # Small warm pool against Neon's pooled endpoint avoids paying TLS handshake cost on every click
+            kwargs["pool_size"] = 2
+            kwargs["max_overflow"] = 2
+            kwargs["pool_recycle"] = 300
         else:
             kwargs["pool_size"] = cfg.db_pool_size
             kwargs["max_overflow"] = cfg.db_max_overflow
