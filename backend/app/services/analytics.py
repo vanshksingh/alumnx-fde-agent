@@ -320,24 +320,42 @@ async def evaluate_sentiment(
     }
 
 
-def get_analytics_summary(session: Session, days: int | None = None) -> dict[str, Any]:
-    """Aggregate live admin-only analytics with Human Provided vs AI Evaluated separation."""
+def get_analytics_summary(
+    session: Session,
+    days: int | None = None,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """Aggregate live DB analytics (scoped to user_id when provided; global for admins)."""
     cutoff = datetime.now(timezone.utc) - timedelta(days=days) if (days and days > 0) else None
 
     conv_q = select(Conversation)
-    msg_q = select(Message)
-    res_q = select(Resume)
-    tok_q = select(TokenUsageLog)
+    if user_id:
+        conv_q = conv_q.where(Conversation.user_id == user_id)
     if cutoff:
         conv_q = conv_q.where(Conversation.created_at >= cutoff)
-        msg_q = msg_q.where(Message.created_at >= cutoff)
-        res_q = res_q.where(Resume.created_at >= cutoff)
-        tok_q = tok_q.where(TokenUsageLog.created_at >= cutoff)
-
     convs = session.execute(conv_q.order_by(Conversation.updated_at.desc())).scalars().all()
-    msgs = session.execute(msg_q).scalars().all()
-    resumes_count = len(session.execute(res_q.with_only_columns(Resume.id)).all())
-    tok_logs = session.execute(tok_q).scalars().all()
+    conv_ids = [c.id for c in convs]
+
+    if user_id and not conv_ids:
+        msgs: list[Message] = []
+        resumes_count = 0
+        tok_logs: list[TokenUsageLog] = []
+    else:
+        msg_q = select(Message)
+        res_q = select(Resume)
+        tok_q = select(TokenUsageLog)
+        if user_id:
+            msg_q = msg_q.where(Message.conversation_id.in_(conv_ids))
+            res_q = res_q.where(Resume.user_id == user_id)
+            tok_q = tok_q.where(TokenUsageLog.conversation_id.in_(conv_ids))
+        if cutoff:
+            msg_q = msg_q.where(Message.created_at >= cutoff)
+            res_q = res_q.where(Resume.created_at >= cutoff)
+            tok_q = tok_q.where(TokenUsageLog.created_at >= cutoff)
+
+        msgs = session.execute(msg_q).scalars().all()
+        resumes_count = len(session.execute(res_q.with_only_columns(Resume.id)).all())
+        tok_logs = session.execute(tok_q).scalars().all()
 
     total_conversations = len(convs)
     user_msgs = [m for m in msgs if m.role == "user"]

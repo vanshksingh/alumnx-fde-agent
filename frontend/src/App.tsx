@@ -25,7 +25,6 @@ import {
   fetchAuthMe,
   fetchConversationDetail,
   fetchConversations,
-  fetchDemoAnalytics,
   fetchHealth,
   logoutUser,
   streamChatMessage,
@@ -167,16 +166,14 @@ export function App() {
   const loadAnalytics = useCallback(async (days: number | null) => {
     setAnalyticsLoading(true);
     try {
-      const res = authUser?.role === 'admin'
-        ? await fetchAnalytics(days)
-        : await fetchDemoAnalytics();
+      const res = await fetchAnalytics(days);
       setAnalytics(res);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Failed to load analytics.');
     } finally {
       setAnalyticsLoading(false);
     }
-  }, [authUser]);
+  }, []);
 
   useEffect(() => {
     refreshHealth();

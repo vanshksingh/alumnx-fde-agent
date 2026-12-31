@@ -159,20 +159,25 @@ export const AuthScreen: React.FC<Props> = ({ darkMode, onToggleDarkMode, onAuth
 
             <div>
               <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
-                Email Address
+                {mode === 'login' ? 'Email or Username' : 'Email Address'}
               </label>
               <div className="relative">
                 <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
                 <input
-                  type="email"
+                  type={mode === 'login' ? 'text' : 'email'}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
+                  placeholder={mode === 'login' ? 'you@example.com or Guest' : 'you@example.com'}
                   required
                   autoComplete="email"
                   className="w-full rounded-xl bg-slate-50 dark:bg-[#111b21] border border-slate-200 dark:border-[#2a3942] pl-9 pr-3 py-2 text-sm text-slate-900 dark:text-[#e9edef] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00A884]"
                 />
               </div>
+              {mode === 'login' && (
+                <p className="mt-1 text-[10.5px] text-slate-500 dark:text-slate-400">
+                  Test login: <strong>Guest</strong> / <strong>Guest</strong>
+                </p>
+              )}
             </div>
 
             <div>

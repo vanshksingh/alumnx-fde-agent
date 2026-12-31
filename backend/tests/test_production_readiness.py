@@ -222,24 +222,33 @@ def test_auth_guest_isolation_and_admin_analytics(isolated_env):
         c_alice = client.post("/api/conversations", json={"title": "Alice Secret"}).json()["conversation"]["id"]
         assert client.get("/api/conversations").status_code == 200
 
-        # Non-admin denied live analytics, allowed synthetic demo analytics
-        assert client.get("/api/analytics").status_code == 403
-        demo = client.get("/api/analytics/demo")
-        assert demo.status_code == 200
-        assert demo.json()["is_demo"] is True
+        # Non-admin sees ONLY their own live analytics (no cross-user leakage)
+        alice_an = client.get("/api/analytics")
+        assert alice_an.status_code == 200
+        assert alice_an.json()["kpis"]["total_conversations"] == 1
+        assert alice_an.json()["is_demo"] is False
 
         # Logout revokes session
         assert client.post("/api/auth/logout").status_code == 200
         assert client.get("/api/conversations").status_code == 401
 
-        # Guest evaluator gets isolated session and cannot access Alice's chat
-        guest = client.post("/api/auth/guest")
+        # Test login Guest / Guest gets isolated seeded workspace with live analytics
+        guest = client.post("/api/auth/login", json={"email": "Guest", "password": "Guest"})
         assert guest.status_code == 200
         assert guest.json()["user"]["is_guest"] is True
         assert client.get(f"/api/conversations/{c_alice}").status_code == 404
-        assert client.get("/api/analytics").status_code == 403
 
-        # Admin login can access live analytics
+        guest_convs = client.get("/api/conversations").json()["conversations"]
+        assert len(guest_convs) == 5
+        guest_an = client.get("/api/analytics")
+        assert guest_an.status_code == 200
+        ga = guest_an.json()
+        assert ga["kpis"]["total_conversations"] == 5
+        assert ga["kpis"]["resumes_analyzed"] == 1
+        assert ga["feedback_source"]["human_provided"] == 3
+        assert ga["feedback_source"]["ai_evaluated"] == 2
+
+        # Admin login sees global analytics across Alice + Guest
         client.post("/api/auth/logout")
         admin_login = client.post(
             "/api/auth/login",
@@ -250,6 +259,7 @@ def test_auth_guest_isolation_and_admin_analytics(isolated_env):
         live = client.get("/api/analytics")
         assert live.status_code == 200
         assert live.json()["is_demo"] is False
+        assert live.json()["kpis"]["total_conversations"] == 6
 
 
 # ---------------------------------------------------------------------------

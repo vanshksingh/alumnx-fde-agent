@@ -81,6 +81,7 @@ from .services.rag import (
     ensure_kb_indexed,
     stream_answer_with_rag,
 )
+from .services.seed_guest import seed_guest_workspace
 from .services.resume_parser import (
     analyze_resume_with_provider,
     extract_text_from_resume_bytes,
@@ -346,6 +347,14 @@ def auth_login(payload: LoginRequest, request: Request, response: Response) -> d
             bucket_key=f"auth:{_client_ip(request)}",
             limit_per_minute=cfg.rate_limit_auth_per_min,
         )
+        # Allow dedicated evaluator login: Guest / Guest -> isolated seeded guest workspace
+        if clean_email == "guest" and payload.password.strip() == "Guest":
+            user = create_guest_user(session, cfg)
+            seed_guest_workspace(session, user, cfg)
+            raw_token, auth_sess = create_auth_session(session, user, cfg)
+            set_session_cookie(response, raw_token, auth_sess, cfg)
+            return {"user": serialize_user(user, auth_sess)}
+
         user = session.execute(select(User).where(User.email == clean_email)).scalar_one_or_none()
         if user is None or user.is_guest or not verify_password(payload.password, user.password_hash):
             raise HTTPException(status_code=401, detail="Invalid email or password.")
@@ -365,6 +374,7 @@ def auth_guest(request: Request, response: Response) -> dict[str, Any]:
             limit_per_minute=cfg.rate_limit_auth_per_min,
         )
         user = create_guest_user(session, cfg)
+        seed_guest_workspace(session, user, cfg)
         raw_token, auth_sess = create_auth_session(session, user, cfg)
         set_session_cookie(response, raw_token, auth_sess, cfg)
         return {"user": serialize_user(user, auth_sess)}
@@ -1329,8 +1339,13 @@ def analytics_dashboard(
 ) -> dict[str, Any]:
     cfg = get_settings()
     with orm_session(cfg) as session:
-        require_admin(request, session, cfg)
-        return get_analytics_summary(session, days=days)
+        user = require_user(request, session, cfg)
+        # Admins view global analytics; guests & regular users view LIVE analytics scoped to their own workspace
+        scope_user_id = None if user.role == "admin" else user.id
+        summary = get_analytics_summary(session, days=days, user_id=scope_user_id)
+        if user.is_guest:
+            summary["data_label"] = "Live Guest Workspace Analytics (seeded sample + your chats)"
+        return summary
 
 
 @app.get("/api/analytics/demo")
