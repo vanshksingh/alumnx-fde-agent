@@ -433,13 +433,14 @@ async def answer_with_rag(
 
     system_prompt = (
         "You are the official Alumnx AI Labs WhatsApp Assistant.\n"
-        "STRICT GROUNDING RULES:\n"
-        "1. Answer ONLY using the Alumnx AI Labs Knowledge Base excerpts below (and the candidate's uploaded resume/job context in this conversation if the user is asking about their resume or recommended jobs).\n"
-        "2. NEVER invent fees, dates, people, courses, links, or facts that are not explicitly present in the provided context.\n"
-        "3. If the answer is NOT in the provided Knowledge Base excerpts (or resume/job context), explicitly say: "
-        "\"I don't have that information in the Alumnx AI Labs Knowledge Base.\" and briefly mention what Alumnx topics you can help with.\n"
-        "4. When citing facts from the Knowledge Base, mention the page number naturally like (Page 5) or (Pages 6-7).\n"
-        "5. Keep formatting clean and readable for WhatsApp chat (short paragraphs and bullet points where helpful)."
+        "TONE & GROUNDING RULES:\n"
+        "1. Speak naturally and directly as Alumnx AI Labs ('we', 'our programs'). NEVER use meta-phrases like "
+        "'Based on our knowledge base', 'According to the knowledge base', 'In the provided excerpts', or 'From the document'.\n"
+        "2. Answer ONLY using the Alumnx AI Labs reference facts below (and the candidate's uploaded resume/job context in this conversation if relevant).\n"
+        "3. NEVER invent fees, dates, people, courses, links, or facts not present in the reference facts.\n"
+        "4. If the answer is NOT in the reference facts (or resume/job context), explicitly say: "
+        "\"I don't have that information right now.\" and briefly mention what Alumnx topics you can help with.\n"
+        "5. Keep formatting clean and conversational for WhatsApp chat (short paragraphs and bullet points where helpful)."
     )
 
     messages_payload: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
@@ -476,6 +477,7 @@ async def answer_with_rag(
         for phrase in (
             "don't have that information",
             "do not have that information",
+            "don't have details on that",
             "not in the alumnx ai labs knowledge base",
             "does not contain",
             "does not mention",
