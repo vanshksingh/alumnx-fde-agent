@@ -33,9 +33,21 @@ const STAGE_LABELS: Record<string, string> = {
 };
 
 const SENTIMENT_META: Record<FeedbackValue, { label: string; color: string; bg: string }> = {
-  happy: { label: 'Happy', color: '#22c55e', bg: 'bg-emerald-100 text-emerald-800' },
-  neutral: { label: 'Neutral', color: '#f59e0b', bg: 'bg-amber-100 text-amber-800' },
-  not_happy: { label: 'Not happy', color: '#ef4444', bg: 'bg-rose-100 text-rose-800' },
+  happy: {
+    label: 'Happy',
+    color: '#22c55e',
+    bg: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300',
+  },
+  neutral: {
+    label: 'Neutral',
+    color: '#f59e0b',
+    bg: 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300',
+  },
+  not_happy: {
+    label: 'Not happy',
+    color: '#ef4444',
+    bg: 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300',
+  },
 };
 
 const DonutChart: React.FC<{ bucket: SentimentBucket }> = ({ bucket }) => {
@@ -54,7 +66,14 @@ const DonutChart: React.FC<{ bucket: SentimentBucket }> = ({ bucket }) => {
     <div className="flex items-center gap-5">
       <div className="relative h-28 w-28 shrink-0">
         <svg viewBox="0 0 112 112" className="h-full w-full -rotate-90">
-          <circle cx="56" cy="56" r={radius} fill="transparent" stroke="#e2e8f0" strokeWidth="14" />
+          <circle
+            cx="56"
+            cy="56"
+            r={radius}
+            fill="transparent"
+            className="stroke-slate-200 dark:stroke-[#2a3942]"
+            strokeWidth="14"
+          />
           {bucket.total > 0 &&
             segments.map((seg) => {
               const frac = seg.count / total;
@@ -77,8 +96,8 @@ const DonutChart: React.FC<{ bucket: SentimentBucket }> = ({ bucket }) => {
             })}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-lg font-bold text-slate-900">{bucket.total}</span>
-          <span className="text-[10px] text-slate-500">Responses</span>
+          <span className="text-lg font-bold text-slate-900 dark:text-[#e9edef]">{bucket.total}</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-300">Responses</span>
         </div>
       </div>
 
@@ -89,9 +108,9 @@ const DonutChart: React.FC<{ bucket: SentimentBucket }> = ({ bucket }) => {
             <div key={seg.key} className="flex items-center justify-between text-xs">
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: seg.color }} />
-                <span className="text-slate-700">{SENTIMENT_META[seg.key].label}</span>
+                <span className="text-slate-700 dark:text-slate-200">{SENTIMENT_META[seg.key].label}</span>
               </div>
-              <span className="font-semibold text-slate-900">
+              <span className="font-semibold text-slate-900 dark:text-[#e9edef]">
                 {pct}% <span className="font-normal text-slate-400">({seg.count})</span>
               </span>
             </div>
