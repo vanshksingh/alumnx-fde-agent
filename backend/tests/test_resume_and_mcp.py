@@ -89,8 +89,13 @@ def test_mcp_parser_and_heuristic_ranking():
 
 
 def test_resume_upload_end_to_end_with_live_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from backend.app.database import dispose_engines
+
     monkeypatch.setenv("DB_PATH", str(tmp_path / "test_resume.db"))
     monkeypatch.setenv("UPLOADS_DIR", str(tmp_path / "uploads"))
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("SECURE_COOKIES", "false")
+    dispose_engines()
 
     resume_file = tmp_path / "fde_candidate.docx"
     _make_sample_docx(
@@ -105,6 +110,7 @@ def test_resume_upload_end_to_end_with_live_mcp(tmp_path: Path, monkeypatch: pyt
     )
 
     with TestClient(app) as client:
+        assert client.post("/api/auth/guest").status_code == 200
         c_resp = client.post("/api/conversations", json={"title": "Resume Test"})
         assert c_resp.status_code == 200
         conv_id = c_resp.json()["conversation"]["id"]

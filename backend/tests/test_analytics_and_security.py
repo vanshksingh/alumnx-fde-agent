@@ -12,10 +12,21 @@ from backend.app.main import app
 
 
 def test_analytics_feedback_differentiation_and_no_secret_leak(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from backend.app.database import dispose_engines
+
     monkeypatch.setenv("DB_PATH", str(tmp_path / "test_analytics.db"))
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("SECURE_COOKIES", "false")
+    monkeypatch.setenv("ADMIN_EMAIL", "admin@alumnx.test")
+    monkeypatch.setenv("ADMIN_PASSWORD", "StrongAdminPass123!")
+    dispose_engines()
     secret_mcp = get_settings().alumnx_mcp_url
 
     with TestClient(app) as client:
+        assert client.post(
+            "/api/auth/login",
+            json={"email": "admin@alumnx.test", "password": "StrongAdminPass123!"},
+        ).status_code == 200
         # Health check must not leak secret URL
         h = client.get("/api/health")
         assert h.status_code == 200
@@ -57,10 +68,16 @@ def test_analytics_feedback_differentiation_and_no_secret_leak(tmp_path: Path, m
 
 
 def test_ollama_unavailable_returns_clear_503_no_cloud_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from backend.app.database import dispose_engines
+
     monkeypatch.setenv("DB_PATH", str(tmp_path / "test_down.db"))
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("SECURE_COOKIES", "false")
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://127.0.0.1:19999")
+    dispose_engines()
 
     with TestClient(app) as client:
+        assert client.post("/api/auth/guest").status_code == 200
         h = client.get("/api/health")
         assert h.status_code == 200
         assert h.json()["ollama"]["status"] == "unavailable"
@@ -72,11 +89,15 @@ def test_ollama_unavailable_returns_clear_503_no_cloud_fallback(tmp_path: Path, 
 
 def test_delete_conversation_removes_uploaded_resume_from_disk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     import pymupdf
+    from backend.app.database import dispose_engines
 
     uploads_dir = tmp_path / "uploads"
     uploads_dir.mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("DB_PATH", str(tmp_path / "test_cleanup.db"))
     monkeypatch.setenv("UPLOADS_DIR", str(uploads_dir))
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("SECURE_COOKIES", "false")
+    dispose_engines()
 
     pdf_path = tmp_path / "temp_resume.pdf"
     doc = pymupdf.open()
@@ -86,6 +107,7 @@ def test_delete_conversation_removes_uploaded_resume_from_disk(tmp_path: Path, m
     doc.close()
 
     with TestClient(app) as client:
+        assert client.post("/api/auth/guest").status_code == 200
         cid = client.post("/api/conversations", json={"title": "New Chat"}).json()["conversation"]["id"]
         with open(pdf_path, "rb") as fh:
             u = client.post(

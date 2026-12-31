@@ -1,0 +1,125 @@
+{
+  "pricing_model": "gpt-6-luna",
+  "note": "Token counts measured with tiktoken cl100k_base on representative scenarios. Local Ollama spend is $0.00 actual.",
+  "static_rag_prefix_tokens": 279,
+  "baseline": {
+    "calls": 33,
+    "in": 25084,
+    "out": 2308,
+    "total_tokens": 27392,
+    "cost_usd_no_cache": 0.003662
+  },
+  "optimized": {
+    "calls": 17,
+    "in": 8469,
+    "out": 1472,
+    "total_tokens": 9941,
+    "costs_usd": {
+      "0%_hit": 0.001583,
+      "50%_hit_10%_write": 0.001223,
+      "80%_hit_5%_write": 0.000984,
+      "90%_hit_2%_write": 0.000901
+    }
+  },
+  "savings": {
+    "llm_call_reduction_pct": 48.5,
+    "total_token_reduction_pct": 63.7,
+    "cost_saving_no_cache_pct": 56.8,
+    "cost_saving_80pct_cache_pct": 73.1
+  },
+  "per_10k_turns_estimate_usd": {
+    "baseline_no_cache": 3.33,
+    "optimized_no_cache": 1.44,
+    "optimized_80pct_cache": 0.89
+  },
+  "scenarios": [
+    {
+      "scenario": "Greeting ('Hi')",
+      "baseline_calls": 3,
+      "opt_calls": 0,
+      "baseline_tokens": 855,
+      "opt_tokens": 0,
+      "token_delta_pct": -100.0
+    },
+    {
+      "scenario": "KB: Accelerator Fees",
+      "baseline_calls": 3,
+      "opt_calls": 2,
+      "baseline_tokens": 2467,
+      "opt_tokens": 817,
+      "token_delta_pct": -66.9
+    },
+    {
+      "scenario": "KB: Founder Info",
+      "baseline_calls": 3,
+      "opt_calls": 2,
+      "baseline_tokens": 3241,
+      "opt_tokens": 1099,
+      "token_delta_pct": -66.1
+    },
+    {
+      "scenario": "KB: Curriculum & Capstone",
+      "baseline_calls": 3,
+      "opt_calls": 2,
+      "baseline_tokens": 3743,
+      "opt_tokens": 1415,
+      "token_delta_pct": -62.2
+    },
+    {
+      "scenario": "KB: Talent Hunt Deadline",
+      "baseline_calls": 3,
+      "opt_calls": 2,
+      "baseline_tokens": 4185,
+      "opt_tokens": 1466,
+      "token_delta_pct": -65.0
+    },
+    {
+      "scenario": "Follow-up (Long 12-turn chat)",
+      "baseline_calls": 3,
+      "opt_calls": 2,
+      "baseline_tokens": 4209,
+      "opt_tokens": 1493,
+      "token_delta_pct": -64.5
+    },
+    {
+      "scenario": "Off-topic refusal",
+      "baseline_calls": 2,
+      "opt_calls": 1,
+      "baseline_tokens": 720,
+      "opt_tokens": 176,
+      "token_delta_pct": -75.6
+    },
+    {
+      "scenario": "Keyword job search",
+      "baseline_calls": 3,
+      "opt_calls": 1,
+      "baseline_tokens": 1196,
+      "opt_tokens": 213,
+      "token_delta_pct": -82.2
+    },
+    {
+      "scenario": "Recent jobs",
+      "baseline_calls": 3,
+      "opt_calls": 1,
+      "baseline_tokens": 1196,
+      "opt_tokens": 213,
+      "token_delta_pct": -82.2
+    },
+    {
+      "scenario": "Resume analysis & rank",
+      "baseline_calls": 4,
+      "opt_calls": 3,
+      "baseline_tokens": 4428,
+      "opt_tokens": 2883,
+      "token_delta_pct": -34.9
+    },
+    {
+      "scenario": "Positive closing turn",
+      "baseline_calls": 3,
+      "opt_calls": 1,
+      "baseline_tokens": 1152,
+      "opt_tokens": 166,
+      "token_delta_pct": -85.6
+    }
+  ]
+}

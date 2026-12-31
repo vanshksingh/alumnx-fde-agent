@@ -16,6 +16,8 @@ const STAGE_LABELS: Record<string, string> = {
   job_rank: 'Job Matching & Ranking',
   categorize: 'Question Categorization',
   sentiment_eval: 'Sentiment Evaluation',
+  memory_summary: 'Conversation Memory Summary',
+  mcp_search: 'Alumnx Jobs Search (MCP)',
 };
 
 export const TokenModal: React.FC<Props> = ({ open, onClose, title, summary }) => {
@@ -72,7 +74,11 @@ export const TokenModal: React.FC<Props> = ({ open, onClose, title, summary }) =
               <div className="mt-1 text-lg font-bold text-teal-900 dark:text-teal-200">
                 ${summary.estimated_cost_usd.toFixed(5)}
               </div>
-              <div className="text-[10px] text-teal-700 dark:text-teal-400">Local Ollama: $0.00</div>
+              <div className="text-[10px] text-teal-700 dark:text-teal-400">
+                {(summary.cache_hit_pct ?? 0) > 0
+                  ? `Cache hit: ${summary.cache_hit_pct}%`
+                  : 'Local Ollama: $0.00'}
+              </div>
             </div>
           </div>
 

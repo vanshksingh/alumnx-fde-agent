@@ -30,6 +30,8 @@ const STAGE_LABELS: Record<string, string> = {
   job_rank: 'Job Matching & Ranking',
   categorize: 'Question Categorization',
   sentiment_eval: 'Sentiment Evaluation',
+  memory_summary: 'Conversation Memory Summary',
+  mcp_search: 'Alumnx Jobs Search (MCP)',
 };
 
 const SENTIMENT_META: Record<FeedbackValue, { label: string; color: string; bg: string }> = {
@@ -175,6 +177,11 @@ export const AnalyticsDashboard: React.FC<Props> = ({
               <h1 className="text-sm sm:text-lg font-bold tracking-tight flex items-center gap-2 truncate">
                 <BarChart3 className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-300 shrink-0" />
                 Agent Analytics Dashboard
+                {data?.is_demo && (
+                  <span className="rounded-full bg-amber-400/20 border border-amber-300/40 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                    Demo Data
+                  </span>
+                )}
               </h1>
               <p className="hidden sm:block text-[11px] text-emerald-100/80 dark:text-slate-300 truncate">
                 Interactions, Human vs AI sentiment, token consumption &amp; estimated costs
@@ -237,6 +244,14 @@ export const AnalyticsDashboard: React.FC<Props> = ({
           </div>
         ) : (
           <>
+            {data.is_demo && (
+              <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+                <span>
+                  <strong>Synthetic Demo Analytics:</strong> Showing illustrative sample metrics so evaluators can explore the dashboard without exposing private user data. Sign in as an admin to view live production analytics.
+                </span>
+              </div>
+            )}
+
             {/* KPI Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] flex items-center gap-3.5">
@@ -266,12 +281,13 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                   <Cpu className="h-5 w-5" />
                 </div>
                 <div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">Total Tokens (Ollama)</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">Total Tokens</div>
                   <div className="text-2xl font-bold text-slate-900 dark:text-[#e9edef]">
                     {data.kpis.total_tokens.toLocaleString()}
                   </div>
                   <div className="text-[11px] text-slate-400">
                     {data.kpis.total_input_tokens.toLocaleString()} in / {data.kpis.total_output_tokens.toLocaleString()} out
+                    {(data.kpis.cache_hit_pct ?? 0) > 0 && ` · ${data.kpis.cache_hit_pct}% cached`}
                   </div>
                 </div>
               </div>
@@ -286,7 +302,9 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                     ${data.kpis.estimated_cost_usd.toFixed(4)}
                   </div>
                   <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
-                    Local Ollama actual spend: $0.00
+                    {(data.kpis.actual_cost_usd ?? 0) > 0
+                      ? `Billed est: $${(data.kpis.actual_cost_usd ?? 0).toFixed(4)} · ${data.kpis.mcp_calls ?? 0} MCP calls`
+                      : `Local actual spend: $0.00 · ${data.kpis.mcp_calls ?? 0} MCP calls`}
                   </div>
                 </div>
               </div>
@@ -472,6 +490,53 @@ export const AnalyticsDashboard: React.FC<Props> = ({
               </div>
             </div>
 
+            {/* Provider / Model & Cache Economics */}
+            {data.provider_breakdown && data.provider_breakdown.length > 0 && (
+              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Provider, Model &amp; Cache Breakdown</h2>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    Cached: {(data.kpis.total_cached_input_tokens ?? 0).toLocaleString()} · Writes: {(data.kpis.total_cache_write_tokens ?? 0).toLocaleString()} · Avg latency: {data.kpis.avg_latency_ms ?? 0} ms
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[640px] text-left text-xs">
+                    <thead className="border-b border-slate-200 dark:border-[#2a3942] text-slate-500 dark:text-slate-400">
+                      <tr>
+                        <th className="py-1.5 font-medium">Provider / Model</th>
+                        <th className="py-1.5 font-medium text-right">Calls</th>
+                        <th className="py-1.5 font-medium text-right">Input</th>
+                        <th className="py-1.5 font-medium text-right">Cached</th>
+                        <th className="py-1.5 font-medium text-right">Cache Writes</th>
+                        <th className="py-1.5 font-medium text-right">Output</th>
+                        <th className="py-1.5 font-medium text-right">Hit %</th>
+                        <th className="py-1.5 font-medium text-right">Est. USD</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-[#2a3942]">
+                      {data.provider_breakdown.map((p) => (
+                        <tr key={`${p.provider}-${p.model}`}>
+                          <td className="py-2 font-medium text-slate-800 dark:text-[#e9edef]">
+                            <span className="uppercase text-[10px] rounded bg-slate-100 dark:bg-[#111b21] px-1.5 py-0.5 mr-2 text-slate-600 dark:text-slate-300">
+                              {p.provider}
+                            </span>
+                            {p.model}
+                          </td>
+                          <td className="py-2 text-right text-slate-600 dark:text-slate-300">{p.calls}</td>
+                          <td className="py-2 text-right font-mono text-slate-700 dark:text-slate-300">{p.input_tokens.toLocaleString()}</td>
+                          <td className="py-2 text-right font-mono text-emerald-700 dark:text-emerald-400">{p.cached_input_tokens.toLocaleString()}</td>
+                          <td className="py-2 text-right font-mono text-slate-600 dark:text-slate-400">{p.cache_write_tokens.toLocaleString()}</td>
+                          <td className="py-2 text-right font-mono text-slate-700 dark:text-slate-300">{p.output_tokens.toLocaleString()}</td>
+                          <td className="py-2 text-right font-semibold text-emerald-700 dark:text-emerald-400">{p.cache_hit_pct}%</td>
+                          <td className="py-2 text-right font-mono text-emerald-700 dark:text-emerald-400">${p.estimated_cost_usd.toFixed(5)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
             {/* Recent Conversations Table */}
             <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-3">
               <div className="flex items-center justify-between">
@@ -503,8 +568,10 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                         return (
                           <tr
                             key={conv.conversation_id}
-                            onClick={() => onOpenConversation(conv.conversation_id)}
-                            className="cursor-pointer hover:bg-slate-50 dark:hover:bg-[#2a3942]/70 transition-colors"
+                            onClick={() => {
+                              if (!data.is_demo) onOpenConversation(conv.conversation_id);
+                            }}
+                            className={`${data.is_demo ? '' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-[#2a3942]/70'} transition-colors`}
                           >
                             <td className="py-2.5 pr-3 text-slate-400">{idx + 1}</td>
                             <td className="py-2.5 pr-3 font-medium text-slate-900 dark:text-[#e9edef] max-w-xs truncate">

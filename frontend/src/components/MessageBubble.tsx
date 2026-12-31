@@ -33,6 +33,8 @@ const STAGE_LABELS: Record<string, string> = {
   job_rank: 'Job Matching & Ranking',
   categorize: 'Question Categorization',
   sentiment_eval: 'Sentiment Evaluation',
+  memory_summary: 'Conversation Memory Summary',
+  mcp_search: 'Alumnx Jobs Search (MCP)',
 };
 
 function formatTime(iso: string): string {

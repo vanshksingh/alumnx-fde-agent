@@ -9,6 +9,17 @@ from pydantic import BaseModel, Field
 FeedbackValue = Literal["happy", "neutral", "not_happy"]
 
 
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    display_name: str = Field(default="", max_length=80)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    password: str = Field(min_length=1, max_length=128)
+
+
 class ConversationCreate(BaseModel):
     title: str | None = Field(default=None, max_length=120)
 
@@ -31,12 +42,19 @@ class Citation(BaseModel):
 
 class StageTokenBreakdown(BaseModel):
     stage: str
+    provider: str = "ollama"
     model: str
     input_tokens: int
+    uncached_input_tokens: int = 0
+    cached_input_tokens: int = 0
+    cache_write_tokens: int = 0
     output_tokens: int
+    reasoning_tokens: int = 0
     total_tokens: int
     estimated_cost_usd: float
+    actual_cost_usd: float = 0.0
     duration_ms: int = 0
+    ttft_ms: int | None = None
 
 
 class MessageOut(BaseModel):
@@ -52,8 +70,12 @@ class MessageOut(BaseModel):
     ai_sentiment: FeedbackValue | None = None
     ai_sentiment_reason: str = ""
     input_tokens: int = 0
+    cached_input_tokens: int = 0
+    cache_write_tokens: int = 0
     output_tokens: int = 0
+    reasoning_tokens: int = 0
     total_tokens: int = 0
     estimated_cost_usd: float = 0.0
+    actual_cost_usd: float = 0.0
     stages: list[StageTokenBreakdown] = []
     created_at: str

@@ -1,4 +1,14 @@
 export type FeedbackValue = 'happy' | 'neutral' | 'not_happy';
+export type UserRole = 'user' | 'admin' | 'guest';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  display_name: string;
+  role: UserRole;
+  is_guest: boolean;
+  expires_at: string | null;
+}
 
 export interface Citation {
   page_number: number;
@@ -9,20 +19,32 @@ export interface Citation {
 
 export interface StageTokenBreakdown {
   stage: string;
+  provider?: string;
   model: string;
   input_tokens: number;
+  uncached_input_tokens?: number;
+  cached_input_tokens?: number;
+  cache_write_tokens?: number;
   output_tokens: number;
+  reasoning_tokens?: number;
   total_tokens: number;
   estimated_cost_usd: number;
+  actual_cost_usd?: number;
   duration_ms?: number;
+  ttft_ms?: number | null;
   calls?: number;
 }
 
 export interface ConversationTokenSummary {
   input_tokens: number;
+  uncached_input_tokens?: number;
+  cached_input_tokens?: number;
+  cache_write_tokens?: number;
+  cache_hit_pct?: number;
   output_tokens: number;
   total_tokens: number;
   estimated_cost_usd: number;
+  actual_cost_usd?: number;
   local_actual_cost_usd: number;
   stages: StageTokenBreakdown[];
 }
@@ -39,6 +61,7 @@ export interface ResumeProfile {
 }
 
 export interface JobRecommendation {
+  job_id?: string;
   title: string;
   company: string;
   mode: string;
@@ -73,15 +96,20 @@ export interface ChatMessage {
     mcp_tool?: string;
     tool_trace?: string[];
     mcp_error?: string | null;
+    routed_by?: string;
   };
   question_category: string | null;
   human_feedback: FeedbackValue | null;
   ai_sentiment: FeedbackValue | null;
   ai_sentiment_reason: string;
   input_tokens: number;
+  cached_input_tokens?: number;
+  cache_write_tokens?: number;
   output_tokens: number;
+  reasoning_tokens?: number;
   total_tokens: number;
   estimated_cost_usd: number;
+  actual_cost_usd?: number;
   stages: StageTokenBreakdown[];
   created_at: string;
 }
@@ -127,6 +155,11 @@ export interface ConversationDetail {
 export interface HealthStatus {
   status: 'ok' | 'degraded';
   llm_provider: string;
+  ai_provider?: string;
+  embedding_provider?: string;
+  chat_model?: string;
+  embed_model?: string;
+  database_backend?: string;
   ollama: {
     status: string;
     base_url?: string;
@@ -135,6 +168,7 @@ export interface HealthStatus {
     embed_model?: string;
     embed_model_available?: boolean;
     error?: string;
+    provider?: string;
   };
   kb_chunks: number;
   conversations: number;
@@ -148,17 +182,40 @@ export interface SentimentBucket {
   total: number;
 }
 
+export interface ProviderBreakdownRow {
+  provider: string;
+  model: string;
+  calls: number;
+  input_tokens: number;
+  cached_input_tokens: number;
+  cache_write_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  estimated_cost_usd: number;
+  actual_cost_usd: number;
+  cache_hit_pct: number;
+}
+
 export interface AnalyticsData {
+  is_demo?: boolean;
+  data_label?: string;
   kpis: {
     total_conversations: number;
     total_queries: number;
     total_responses: number;
     total_tokens: number;
     total_input_tokens: number;
+    total_uncached_input_tokens?: number;
+    total_cached_input_tokens?: number;
+    total_cache_write_tokens?: number;
+    cache_hit_pct?: number;
     total_output_tokens: number;
     estimated_cost_usd: number;
+    actual_cost_usd?: number;
     local_actual_cost_usd: number;
     resumes_analyzed: number;
+    mcp_calls?: number;
+    avg_latency_ms?: number;
   };
   question_types: { category: string; count: number; percentage: number }[];
   sentiment_distribution: {
@@ -175,6 +232,7 @@ export interface AnalyticsData {
   token_trend: {
     date: string;
     input_tokens: number;
+    cached_input_tokens?: number;
     output_tokens: number;
     total_tokens: number;
     estimated_cost_usd: number;
@@ -183,10 +241,15 @@ export interface AnalyticsData {
     stage: string;
     calls: number;
     input_tokens: number;
+    cached_input_tokens?: number;
+    cache_write_tokens?: number;
     output_tokens: number;
     total_tokens: number;
     estimated_cost_usd: number;
+    actual_cost_usd?: number;
+    avg_latency_ms?: number;
   }[];
+  provider_breakdown?: ProviderBreakdownRow[];
   recent_conversations: {
     conversation_id: string;
     title: string;

@@ -1,17 +1,29 @@
-"""Server-side Alumnx Jobs MCP client and hybrid candidate-job ranking engine."""
+"""Hardened server-side Alumnx Jobs MCP client and deterministic hybrid ranking engine.
+
+Security and reliability:
+- Explicit read-only ALLOWED_TOOLS allowlist + hard BLOCKED_TOOLS = {"post_job"}
+- Supports Streamable HTTP responses in both `application/json` and `text/event-stream` (SSE)
+- Discovers and caches live `inputSchema` from `tools/list`, validating args before calling
+- Retries transient failures on safe read-only calls with short backoff
+- Redacts MCP URL / token from all logs and error messages
+- Validates returned job URLs strictly start with `https://alumnx.com/jobs/`
+- Deterministic skill/experience ranking; LLM explains fit and gaps without inventing facts.
+"""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
-import sqlite3
 from typing import Any
 
 import httpx
+from sqlalchemy.orm import Session
 
-from ..config import Settings, estimate_cost_usd, get_settings
-from ..db import log_token_usage
-from .ollama_client import OllamaClient
+from ..config import Settings, get_settings
+from ..database import record_token_usage
+from .pricing import calculate_billable_cost
+from .providers.base import LLMProvider, parse_json_content
 
 BLOCKED_TOOLS = {"post_job"}
 ALLOWED_TOOLS = {
@@ -27,14 +39,60 @@ class McpError(RuntimeError):
     """Raised when the Alumnx Jobs MCP server fails or is unconfigured."""
 
 
+def _redact_secret(text: str, secret: str) -> str:
+    if not text:
+        return ""
+    out = text
+    if secret:
+        out = out.replace(secret, "[REDACTED_MCP_URL]")
+    # Also redact any token-like mcp URL segment defensively
+    out = re.sub(r"https?://api\.alumnx\.com/mcp/[^\s\"')]+", "[REDACTED_MCP_URL]", out)
+    return out
+
+
+def parse_mcp_response_body(content_type: str, raw_text: str) -> dict[str, Any]:
+    """Parse JSON-RPC 2.0 body from either `application/json` or `text/event-stream` (SSE)."""
+    ct = (content_type or "").lower()
+    if "text/event-stream" in ct or raw_text.lstrip().startswith("event:") or raw_text.lstrip().startswith("data:"):
+        last_payload: dict[str, Any] | None = None
+        for line in raw_text.splitlines():
+            s = line.strip()
+            if s.startswith("data:"):
+                chunk = s[5:].strip()
+                if not chunk or chunk == "[DONE]":
+                    continue
+                try:
+                    obj = json.loads(chunk)
+                    if isinstance(obj, dict):
+                        last_payload = obj
+                except json.JSONDecodeError:
+                    continue
+        if last_payload is None:
+            raise McpError("MCP server returned an unreadable SSE response.")
+        return last_payload
+
+    try:
+        data = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise McpError("MCP server returned malformed JSON.") from exc
+    if not isinstance(data, dict):
+        raise McpError("MCP server returned unexpected response structure.")
+    return data
+
+
+def _extract_job_id(apply_url: str) -> str:
+    m = re.search(r"/jobs/([A-Za-z0-9_\-]+)", apply_url or "")
+    return m.group(1) if m else ""
+
+
 def parse_mcp_jobs_text(raw_text: str, source_tool: str) -> list[dict[str, Any]]:
     """Parse structured markdown job entries returned by Alumnx Jobs MCP tools."""
-    if not raw_text or "No jobs" in raw_text and "Apply:" not in raw_text:
+    if not raw_text or ("No jobs" in raw_text and "Apply:" not in raw_text):
         return []
 
-    # Split entries starting with numbered markdown list items: "1. **Title**..."
     blocks = re.split(r"\n(?=\d+\.\s+\*\*)", raw_text.strip())
     jobs: list[dict[str, Any]] = []
+    seen_urls: set[str] = set()
 
     for block in blocks:
         header_match = re.match(r"^\d+\.\s+\*\*(.+?)\*\*(?:\s+at\s+([^\n]+))?", block.strip())
@@ -47,12 +105,17 @@ def parse_mcp_jobs_text(raw_text: str, source_tool: str) -> list[dict[str, Any]]
         apply_match = re.search(r"Apply:\s*(https?://\S+)", block)
         if not apply_match:
             continue
-        apply_url = apply_match.group(1).strip()
+        apply_url = apply_match.group(1).strip().rstrip(".,);")
         if not apply_url.startswith("https://alumnx.com/jobs/"):
             continue
+        if apply_url in seen_urls:
+            continue
+        seen_urls.add(apply_url)
 
         mode_match = re.search(r"Mode:\s*([^|\n]+)", block)
-        loc_match = re.search(r"Location:\s*([^\n]+?)(?:\s*\|\s*(?:Experience:|Skills:|Match:)|$)", block)
+        loc_match = re.search(
+            r"Location:\s*([^\n]+?)(?:\s*\|\s*(?:Experience:|Skills:|Match:)|$)", block
+        )
         exp_match = re.search(r"Experience:\s*([^|\n]+)", block)
         skills_match = re.search(r"Skills:\s*([^\n]+)", block)
         pct_match = re.search(r"Match:\s*(\d+)%", block)
@@ -63,6 +126,7 @@ def parse_mcp_jobs_text(raw_text: str, source_tool: str) -> list[dict[str, Any]]
 
         jobs.append(
             {
+                "job_id": _extract_job_id(apply_url),
                 "title": title,
                 "company": company,
                 "mode": mode_match.group(1).strip() if mode_match else "",
@@ -77,9 +141,41 @@ def parse_mcp_jobs_text(raw_text: str, source_tool: str) -> list[dict[str, Any]]
     return jobs
 
 
+def parse_mcp_structured_jobs(structured: Any, source_tool: str) -> list[dict[str, Any]]:
+    """Parse structured JSON job objects if an MCP tool returns `structuredContent`."""
+    if not isinstance(structured, dict):
+        return []
+    raw_items = structured.get("jobs") or structured.get("results") or []
+    if not isinstance(raw_items, list):
+        return []
+    jobs: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        url = str(item.get("apply_url") or item.get("applyUrl") or item.get("url") or "").strip()
+        if not url.startswith("https://alumnx.com/jobs/") or url in seen:
+            continue
+        seen.add(url)
+        jobs.append(
+            {
+                "job_id": str(item.get("id") or _extract_job_id(url)),
+                "title": str(item.get("title") or item.get("jobTitle") or "").strip(),
+                "company": str(item.get("company") or item.get("companyName") or "").strip(),
+                "mode": str(item.get("mode") or item.get("workMode") or "").strip(),
+                "location": str(item.get("location") or "").strip(),
+                "experience_required": str(item.get("experience") or item.get("experience_required") or "").strip(),
+                "skills_required": [str(s).strip() for s in (item.get("skills") or item.get("requiredSkills") or []) if str(s).strip()],
+                "portal_match_pct": int(item["matchPct"]) if isinstance(item.get("matchPct"), (int, float)) else None,
+                "apply_url": url,
+                "source_tools": [source_tool],
+            }
+        )
+    return jobs
+
+
 def _parse_exp_bounds(exp_str: str) -> tuple[float, float] | None:
-    """Convert portal experience text ('Fresher', '0-3 yrs', '5+ yrs') into numeric bounds."""
-    s = exp_str.lower().strip()
+    s = (exp_str or "").lower().strip()
     if not s:
         return None
     if "fresher" in s:
@@ -99,11 +195,9 @@ def _parse_exp_bounds(exp_str: str) -> tuple[float, float] | None:
 
 
 def _extract_preference_keywords(note: str) -> list[str]:
-    """Deterministically extract short role/skill/location keywords from a user's resume note."""
-    if not note.strip():
+    if not (note or "").strip():
         return []
     low = note.lower()
-    # Expand common abbreviations like CSE -> Computer Science / Software
     if re.search(r"\bcse\b", low):
         return ["Software Engineer", "AI Engineer"]
     cleaned = re.sub(
@@ -124,7 +218,7 @@ def compute_heuristic_fit(
     profile: dict[str, Any],
     preference_note: str = "",
 ) -> dict[str, Any]:
-    """Compute transparent skill overlap, experience alignment, and base fit score."""
+    """Deterministic skill overlap, experience alignment, and composite fit score."""
     cand_skills_raw = profile.get("skills") or []
     cand_skills_norm = {s.lower() for s in cand_skills_raw}
     cand_text_blob = " ".join(
@@ -137,12 +231,15 @@ def compute_heuristic_fit(
 
     for req in req_skills:
         req_l = req.lower()
-        if req_l in cand_skills_norm or any(req_l in cs or cs in req_l for cs in cand_skills_norm) or req_l in cand_text_blob:
+        if (
+            req_l in cand_skills_norm
+            or any(req_l in cs or cs in req_l for cs in cand_skills_norm)
+            or req_l in cand_text_blob
+        ):
             matched_skills.append(req)
         else:
             missing_skills.append(req)
 
-    # Also check title keywords against candidate profile
     title_words = [w for w in re.findall(r"[a-zA-Z0-9+#]+", job["title"]) if len(w) > 2]
     title_hits = sum(1 for w in title_words if w.lower() in cand_text_blob)
     title_score = (title_hits / max(1, len(title_words))) * 100.0
@@ -154,7 +251,6 @@ def compute_heuristic_fit(
     else:
         skill_score = min(90.0, 45.0 + title_score * 0.45)
 
-    # Experience alignment score (0-100)
     cand_exp = float(profile.get("experience_years") or 0.0)
     bounds = _parse_exp_bounds(job.get("experience_required", ""))
     exp_note = ""
@@ -170,7 +266,6 @@ def compute_heuristic_fit(
             exp_score = max(15.0, 85.0 - gap * 18.0)
             exp_note = f"Requires {job['experience_required']} (candidate has ~{cand_exp:g} yrs)"
         else:
-            # Slightly over-qualified is less penalizing than heavily under-qualified
             exp_score = max(45.0, 90.0 - (cand_exp - hi) * 8.0)
             exp_note = f"Exceeds {job['experience_required']} ({cand_exp:g} yrs)"
 
@@ -186,9 +281,22 @@ def compute_heuristic_fit(
             pref_bonus = min(14.0, pref_hits * 5.0)
 
     if portal_pct is not None:
-        base_score = 0.40 * skill_score + 0.25 * exp_score + 0.25 * portal_pct + 0.10 * title_score + multi_source_bonus + pref_bonus
+        base_score = (
+            0.40 * skill_score
+            + 0.25 * exp_score
+            + 0.25 * portal_pct
+            + 0.10 * title_score
+            + multi_source_bonus
+            + pref_bonus
+        )
     else:
-        base_score = 0.48 * skill_score + 0.30 * exp_score + 0.22 * title_score + multi_source_bonus + pref_bonus
+        base_score = (
+            0.48 * skill_score
+            + 0.30 * exp_score
+            + 0.22 * title_score
+            + multi_source_bonus
+            + pref_bonus
+        )
 
     return {
         "heuristic_score": int(round(max(10.0, min(99.0, base_score)))),
@@ -198,81 +306,147 @@ def compute_heuristic_fit(
     }
 
 
+def validate_tool_arguments(
+    tool_name: str,
+    arguments: dict[str, Any],
+    schema: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Validate and filter arguments against discovered MCP inputSchema."""
+    if not schema or schema.get("type") != "object":
+        return dict(arguments)
+    props = schema.get("properties") or {}
+    required = schema.get("required") or []
+    filtered: dict[str, Any] = {}
+    for k, v in arguments.items():
+        if props and k not in props:
+            continue
+        if v is None:
+            continue
+        filtered[k] = v
+    missing = [r for r in required if r not in filtered or filtered[r] == ""]
+    if missing:
+        raise McpError(f"Missing required MCP parameter(s) for '{tool_name}': {', '.join(missing)}")
+    return filtered
+
+
 class McpJobsClient:
-    """Client for the Alumnx Jobs MCP server (strictly read-only job discovery)."""
+    """Strictly read-only JSON-RPC 2.0 Streamable HTTP client for Alumnx Jobs MCP."""
 
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
+        self._schemas: dict[str, dict[str, Any]] = {}
 
     def _ensure_configured(self) -> str:
         if not self.settings.alumnx_mcp_url:
             raise McpError("ALUMNX_MCP_URL is not configured in the backend environment.")
         return self.settings.alumnx_mcp_url
 
-    async def call_tool(self, tool_name: str, arguments: dict[str, Any] | None = None) -> str:
-        """Invoke a read-only MCP tool via JSON-RPC 2.0 over HTTP."""
-        if tool_name in BLOCKED_TOOLS or tool_name not in ALLOWED_TOOLS:
-            raise PermissionError(f"Tool '{tool_name}' is strictly forbidden by challenge rules.")
-
+    async def _post_rpc(self, payload: dict[str, Any], *, timeout: float) -> dict[str, Any]:
         url = self._ensure_configured()
-        payload = {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {"name": tool_name, "arguments": arguments or {}},
-        }
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
         }
-        try:
-            async with httpx.AsyncClient(timeout=25.0) as client:
-                resp = await client.post(url, json=payload, headers=headers)
-                resp.raise_for_status()
-                data = resp.json()
-        except httpx.HTTPError as exc:
-            # Never include the secret MCP URL in exception messages
-            raise McpError(f"Failed to reach Alumnx Jobs MCP server ({type(exc).__name__}).") from exc
+        attempts = max(1, self.settings.mcp_max_retries)
+        last_exc: Exception | None = None
+        for attempt in range(attempts):
+            try:
+                async with httpx.AsyncClient(timeout=timeout) as client:
+                    resp = await client.post(url, json=payload, headers=headers)
+                    if resp.status_code >= 500 and attempt + 1 < attempts:
+                        await asyncio.sleep(0.35 * (attempt + 1))
+                        continue
+                    resp.raise_for_status()
+                    return parse_mcp_response_body(resp.headers.get("content-type", ""), resp.text)
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                last_exc = exc
+                if attempt + 1 < attempts:
+                    await asyncio.sleep(0.35 * (attempt + 1))
+                    continue
+                raise McpError(
+                    f"Failed to reach Alumnx Jobs MCP server ({type(exc).__name__})."
+                ) from None
+            except httpx.HTTPError as exc:
+                last_exc = exc
+                raise McpError(
+                    f"Alumnx Jobs MCP server rejected request ({type(exc).__name__})."
+                ) from None
+        raise McpError(f"Failed to reach Alumnx Jobs MCP server ({type(last_exc).__name__}).")
 
+    async def discover_schemas(self, force: bool = False) -> dict[str, dict[str, Any]]:
+        """Inspect actual tool schemas via `tools/list`, strictly excluding `post_job`."""
+        if self._schemas and not force:
+            return self._schemas
+        data = await self._post_rpc(
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
+            timeout=15.0,
+        )
+        tools = (data.get("result") or {}).get("tools") or []
+        schemas: dict[str, dict[str, Any]] = {}
+        for t in tools:
+            name = str(t.get("name") or "").strip()
+            if not name or name in BLOCKED_TOOLS or name not in ALLOWED_TOOLS:
+                continue
+            schemas[name] = t.get("inputSchema") or {}
+        self._schemas = schemas
+        return schemas
+
+    async def list_tools(self) -> list[str]:
+        schemas = await self.discover_schemas()
+        return list(schemas.keys())
+
+    async def call_tool(self, tool_name: str, arguments: dict[str, Any] | None = None) -> str:
+        """Invoke a strictly allowlisted read-only MCP tool."""
+        if tool_name in BLOCKED_TOOLS or tool_name not in ALLOWED_TOOLS:
+            raise PermissionError(f"Tool '{tool_name}' is strictly forbidden by challenge rules.")
+
+        url = self._ensure_configured()
+        args = dict(arguments or {})
+        if self._schemas.get(tool_name):
+            args = validate_tool_arguments(tool_name, args, self._schemas[tool_name])
+
+        payload = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": tool_name, "arguments": args},
+        }
+        data = await self._post_rpc(payload, timeout=self.settings.mcp_timeout_seconds)
         if "error" in data:
-            raise McpError(f"MCP tool '{tool_name}' returned error: {data['error']}")
+            err_msg = _redact_secret(str(data["error"]), url)
+            raise McpError(f"MCP tool '{tool_name}' returned error: {err_msg}")
 
-        content = (data.get("result") or {}).get("content") or []
+        result = data.get("result") or {}
+        if result.get("isError"):
+            content = result.get("content") or []
+            err_txt = " ".join(str(item.get("text", "")) for item in content if item.get("type") == "text")
+            raise McpError(f"MCP tool '{tool_name}' failed: {_redact_secret(err_txt, url)}")
+
+        # Support structuredContent alongside ordinary text content
+        structured = result.get("structuredContent")
+        if structured and not result.get("content"):
+            return json.dumps(structured)
+
+        content = result.get("content") or []
         texts = [item.get("text", "") for item in content if item.get("type") == "text"]
         return "\n".join(texts).strip()
 
-    async def list_tools(self) -> list[str]:
-        """Discover available MCP tool names (excluding forbidden tools from usage)."""
-        url = self._ensure_configured()
-        payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
-        try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                resp = await client.post(
-                    url,
-                    json=payload,
-                    headers={"Content-Type": "application/json", "Accept": "application/json"},
-                )
-                resp.raise_for_status()
-                data = resp.json()
-        except httpx.HTTPError as exc:
-            raise McpError(f"Failed to list MCP tools ({type(exc).__name__}).") from exc
-        tools = (data.get("result") or {}).get("tools") or []
-        return [t.get("name", "") for t in tools if t.get("name") and t.get("name") not in BLOCKED_TOOLS]
-
     async def discover_and_rank_jobs(
         self,
-        conn: sqlite3.Connection,
-        ollama: OllamaClient,
+        session: Session,
+        chat_provider: LLMProvider,
         *,
         conversation_id: str,
+        user_id: str | None = None,
         message_id: str,
         resume_text: str,
         profile: dict[str, Any],
         preference_note: str = "",
         top_n: int = 6,
     ) -> dict[str, Any]:
-        """Gather jobs from multiple MCP tools, deduplicate, score, and explain gaps with Ollama."""
+        """Gather jobs from multiple read-only MCP tools, deduplicate, deterministically score, and explain with LLM."""
         merged: dict[str, dict[str, Any]] = {}
+        mcp_calls = 0
 
         def _merge_jobs(parsed_list: list[dict[str, Any]]) -> None:
             for item in parsed_list:
@@ -293,15 +467,27 @@ class McpJobsClient:
                         if st not in existing["source_tools"]:
                             existing["source_tools"].append(st)
 
-        # 1. Targeted skill/experience match
+        # Ensure live schemas loaded once (non-fatal if cached or unavailable)
+        try:
+            await self.discover_schemas()
+        except McpError:
+            pass
+
+        # 1. Targeted resume match
         txt_resume = await self.call_tool("search_jobs_by_resume", {"resumeText": resume_text[:6000], "topN": 10})
+        mcp_calls += 1
         _merge_jobs(parse_mcp_jobs_text(txt_resume, "search_jobs_by_resume"))
 
         # 2. Broad active job match
-        txt_match = await self.call_tool("match_jobs", {"resumeText": resume_text[:6000], "topN": 10})
-        _merge_jobs(parse_mcp_jobs_text(txt_match, "match_jobs"))
+        if "match_jobs" in ALLOWED_TOOLS:
+            try:
+                txt_match = await self.call_tool("match_jobs", {"resumeText": resume_text[:6000], "topN": 10})
+                mcp_calls += 1
+                _merge_jobs(parse_mcp_jobs_text(txt_match, "match_jobs"))
+            except McpError:
+                pass
 
-        # 3. Targeted keyword searches from user's explicit preference note + extracted target roles
+        # 3. Targeted keyword searches from user note + extracted roles
         kw_queries = _extract_preference_keywords(preference_note) + (profile.get("target_roles") or [])
         seen_kw: set[str] = set()
         for role_kw in kw_queries:
@@ -313,33 +499,36 @@ class McpJobsClient:
                 break
             try:
                 txt_kw = await self.call_tool("search_jobs_by_keyword", {"keyword": role_kw, "topN": 5})
+                mcp_calls += 1
                 _merge_jobs(parse_mcp_jobs_text(txt_kw, f"search_jobs_by_keyword:{role_kw}"))
             except McpError:
                 continue
 
         candidates = list(merged.values())
         if not candidates:
-            return {"jobs": [], "input_tokens": 0, "output_tokens": 0, "estimated_cost_usd": 0.0}
+            return {
+                "jobs": [],
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "estimated_cost_usd": 0.0,
+                "mcp_calls": mcp_calls,
+            }
 
-        # Deterministic pre-scoring
         for job in candidates:
-            h = compute_heuristic_fit(job, profile, preference_note=preference_note)
-            job.update(h)
+            job.update(compute_heuristic_fit(job, profile, preference_note=preference_note))
 
         candidates.sort(key=lambda j: j["heuristic_score"], reverse=True)
-        shortlist = candidates[:8]
+        shortlist = candidates[: min(top_n + 2, 8)]
 
-        # 4. Ollama reasoning for match strengths & missing qualifications
         compact_jobs = [
             {
                 "apply_url": j["apply_url"],
                 "title": j["title"],
                 "company": j["company"],
                 "experience_required": j["experience_required"],
-                "skills_required": j["skills_required"],
-                "heuristic_score": j["heuristic_score"],
                 "matched_skills": j["matched_skills"],
                 "missing_skills": j["missing_skills"],
+                "heuristic_score": j["heuristic_score"],
                 "exp_note": j["exp_note"],
             }
             for j in shortlist
@@ -349,64 +538,85 @@ class McpJobsClient:
             {
                 "role": "system",
                 "content": (
-                    "You are an FDE career advisor ranking Alumnx Jobs against a candidate profile.\n"
-                    "Return ONLY valid JSON: {\"rankings\": [{\"apply_url\": string, \"fit_score\": integer, "
+                    "You explain pre-scored Alumnx Jobs matches against a candidate profile.\n"
+                    "Return ONLY valid JSON: {\"explanations\": [{\"apply_url\": string, "
                     "\"strengths\": [string], \"missing_qualifications\": [string], \"why_it_fits\": string}]}\n"
                     "Rules:\n"
                     "- Keep apply_url EXACTLY as provided.\n"
-                    "- fit_score must be 1-99 based on actual skill & experience alignment.\n"
-                    "- strengths: 2-3 concise points backed by candidate skills/experience.\n"
-                    "- missing_qualifications: 1-3 honest skill or experience gaps (or [\"Strong overall alignment\"] if none).\n"
-                    "- Do not invent job facts."
+                    "- Base strengths strictly on matched_skills and candidate experience/summary. Do NOT invent skills.\n"
+                    "- Base missing_qualifications strictly on missing_skills or exp_note.\n"
+                    "- Keep each bullet concise (<= 14 words)."
                 ),
             },
             {
                 "role": "user",
                 "content": (
-                    f"CANDIDATE PROFILE:\nSkills: {', '.join(profile.get('skills', []))}\n"
-                    f"Experience: {profile.get('experience_years', 0)} years ({profile.get('experience_level')})\n"
-                    f"Summary: {profile.get('summary', '')}\n"
-                    + (f"USER PREFERENCE NOTE: {preference_note}\n" if preference_note.strip() else "")
-                    + f"\nCANDIDATE JOBS:\n{json.dumps(compact_jobs, indent=2)}"
+                    f"CANDIDATE:\nSkills: {', '.join(profile.get('skills', [])[:18])}\n"
+                    f"Experience: {profile.get('experience_years', 0)} yrs ({profile.get('experience_level')})\n"
+                    f"Summary: {profile.get('summary', '')[:300]}\n"
+                    + (f"NOTE: {preference_note}\n" if preference_note.strip() else "")
+                    + f"\nSCORED JOBS:\n{json.dumps(compact_jobs)}"
                 ),
             },
         ]
 
-        res = await ollama.chat(rank_prompt, temperature=0.1, json_format=True)
-        cost = estimate_cost_usd(res.input_tokens, res.output_tokens, model=res.model, settings=self.settings)
-        log_token_usage(
-            conn,
+        res = await chat_provider.chat(
+            rank_prompt,
+            model=self.settings.active_chat_model,
+            temperature=0.1,
+            json_format=True,
+            max_output_tokens=650,
+            cache_key="alumnx:job_explain:v1",
+        )
+        cost = calculate_billable_cost(
+            model=res.model,
+            provider=res.provider,
+            input_tokens=res.input_tokens,
+            cached_input_tokens=res.cached_input_tokens,
+            cache_write_tokens=res.cache_write_tokens,
+            output_tokens=res.output_tokens,
+            reasoning_tokens=res.reasoning_tokens,
+        )
+        record_token_usage(
+            session,
             conversation_id=conversation_id,
+            user_id=user_id,
             message_id=message_id,
             stage="job_rank",
+            provider=res.provider,
             model=res.model,
             input_tokens=res.input_tokens,
+            cached_input_tokens=res.cached_input_tokens,
+            cache_write_tokens=res.cache_write_tokens,
             output_tokens=res.output_tokens,
-            estimated_cost_usd=cost,
+            reasoning_tokens=res.reasoning_tokens,
+            estimated_cost_usd=cost["estimated_cost_usd"],
+            actual_cost_usd=cost["actual_cost_usd"],
+            usage_source=res.usage_source,
             duration_ms=res.duration_ms,
+            ttft_ms=res.ttft_ms,
+            mcp_calls=mcp_calls,
         )
 
-        parsed = OllamaClient.parse_json_content(res.content)
+        parsed = parse_json_content(res.content)
+        items = parsed.get("explanations") or parsed.get("rankings") or []
         by_url = {
             str(r.get("apply_url", "")).strip(): r
-            for r in (parsed.get("rankings") or [])
+            for r in items
             if isinstance(r, dict) and r.get("apply_url")
         }
 
         final_jobs: list[dict[str, Any]] = []
         for j in shortlist:
             llm_eval = by_url.get(j["apply_url"], {})
-            try:
-                fit_score = int(llm_eval.get("fit_score") or j["heuristic_score"])
-            except (TypeError, ValueError):
-                fit_score = j["heuristic_score"]
-            fit_score = max(1, min(99, fit_score))
+            # Deterministic ranking score stays authoritative so the LLM cannot invent/inflate fit scores
+            fit_score = int(j["heuristic_score"])
 
             strengths = [str(s).strip() for s in (llm_eval.get("strengths") or []) if str(s).strip()]
             if not strengths:
                 if j["matched_skills"]:
                     strengths.append(f"Matched skills: {', '.join(j['matched_skills'][:4])}")
-                if j["exp_note"]:
+                if j["exp_note"] and "matches" in j["exp_note"].lower():
                     strengths.append(j["exp_note"])
                 if not strengths:
                     strengths.append(f"Aligned with {j['title']} domain")
@@ -422,6 +632,7 @@ class McpJobsClient:
 
             final_jobs.append(
                 {
+                    "job_id": j.get("job_id", ""),
                     "title": j["title"],
                     "company": j["company"],
                     "mode": j["mode"],
@@ -443,5 +654,6 @@ class McpJobsClient:
             "jobs": final_jobs[:top_n],
             "input_tokens": res.input_tokens,
             "output_tokens": res.output_tokens,
-            "estimated_cost_usd": cost,
+            "estimated_cost_usd": cost["estimated_cost_usd"],
+            "mcp_calls": mcp_calls,
         }

@@ -4,6 +4,7 @@ import {
   BarChart3,
   Cpu,
   FileUp,
+  LogOut,
   Menu,
   MessageSquarePlus,
   Mic,
@@ -21,20 +22,25 @@ import {
   createConversation,
   deleteConversation,
   fetchAnalytics,
+  fetchAuthMe,
   fetchConversationDetail,
   fetchConversations,
+  fetchDemoAnalytics,
   fetchHealth,
-  sendChatMessage,
+  logoutUser,
+  streamChatMessage,
   submitFeedback,
   uploadResume,
 } from './api';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { AssistantAvatar } from './components/AssistantAvatar';
+import { AuthScreen } from './components/AuthScreen';
 import { MessageBubble } from './components/MessageBubble';
 import { TokenModal } from './components/TokenModal';
 import { useSpeechInput } from './hooks/useSpeechInput';
 import type {
   AnalyticsData,
+  AuthUser,
   ChatMessage,
   ConversationDetail,
   ConversationSummary,
@@ -63,6 +69,8 @@ const EMPTY_TOKENS: ConversationTokenSummary = {
 export function App() {
   const [view, setView] = useState<'chat' | 'analytics'>('chat');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem('alumnx-theme') === 'dark';
@@ -159,32 +167,45 @@ export function App() {
   const loadAnalytics = useCallback(async (days: number | null) => {
     setAnalyticsLoading(true);
     try {
-      const res = await fetchAnalytics(days);
+      const res = authUser?.role === 'admin'
+        ? await fetchAnalytics(days)
+        : await fetchDemoAnalytics();
       setAnalytics(res);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Failed to load analytics.');
     } finally {
       setAnalyticsLoading(false);
     }
-  }, []);
+  }, [authUser]);
 
   useEffect(() => {
     refreshHealth();
-    loadConversations();
-  }, [refreshHealth, loadConversations]);
+    fetchAuthMe()
+      .then((res) => {
+        if (res.authenticated && res.user) setAuthUser(res.user);
+      })
+      .catch(() => {})
+      .finally(() => setAuthChecked(true));
+  }, [refreshHealth]);
 
   useEffect(() => {
+    if (!authUser) return;
+    loadConversations();
+  }, [authUser, loadConversations]);
+
+  useEffect(() => {
+    if (!authUser) return;
     const timer = setTimeout(() => {
       loadConversations(searchQuery);
     }, 200);
     return () => clearTimeout(timer);
-  }, [searchQuery, loadConversations]);
+  }, [authUser, searchQuery, loadConversations]);
 
   useEffect(() => {
-    if (view === 'analytics') {
+    if (view === 'analytics' && authUser) {
       loadAnalytics(daysFilter);
     }
-  }, [view, daysFilter, loadAnalytics]);
+  }, [view, daysFilter, authUser, loadAnalytics]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -213,6 +234,22 @@ export function App() {
     }
   };
 
+  const handleLogout = async () => {
+    try {
+      await logoutUser();
+    } catch {
+      // ignore logout network failure
+    }
+    setAuthUser(null);
+    setConversations([]);
+    setActiveConvId(null);
+    setActiveDetail(null);
+    setMessages([]);
+    setConvTokens(EMPTY_TOKENS);
+    setAnalytics(null);
+    setView('chat');
+  };
+
   const handleSendText = async (overrideText?: string) => {
     if (!overrideText && pendingResume) {
       await handleSendResume(pendingResume, inputText);
@@ -225,10 +262,10 @@ export function App() {
     if (!overrideText) setInputText('');
     setSending(true);
 
-    // Optimistic temporary user message
-    const tempId = `temp-${Date.now()}`;
+    const tempUserId = `temp-u-${Date.now()}`;
+    const tempAsstId = `temp-a-${Date.now()}`;
     const optimisticMsg: ChatMessage = {
-      id: tempId,
+      id: tempUserId,
       conversation_id: activeConvId || 'pending',
       role: 'user',
       content: text,
@@ -248,20 +285,59 @@ export function App() {
     };
     setMessages((prev) => [...prev, optimisticMsg]);
 
+    let streamedText = '';
     try {
-      const res = await sendChatMessage(text, activeConvId ?? undefined);
-      setActiveConvId(res.conversation_id);
-      setMessages((prev) => [
-        ...prev.filter((m) => m.id !== tempId),
-        res.user_message,
-        res.assistant_message,
-      ]);
-      setConvTokens(res.conversation_tokens);
-      const detail = await fetchConversationDetail(res.conversation_id);
-      setActiveDetail(detail);
-      await loadConversations(searchQuery);
+      let resolvedConvId = activeConvId ?? undefined;
+      await streamChatMessage(text, activeConvId ?? undefined, {
+        onStart: (data) => {
+          resolvedConvId = data.conversation_id;
+          setActiveConvId(data.conversation_id);
+          setMessages((prev) => [
+            ...prev.filter((m) => m.id !== tempUserId),
+            data.user_message,
+          ]);
+        },
+        onDelta: (chunk) => {
+          streamedText += chunk;
+          const draftAsst: ChatMessage = {
+            id: tempAsstId,
+            conversation_id: resolvedConvId || 'pending',
+            role: 'assistant',
+            content: streamedText,
+            message_type: 'kb_answer',
+            citations: [],
+            metadata: {},
+            question_category: null,
+            human_feedback: null,
+            ai_sentiment: null,
+            ai_sentiment_reason: '',
+            input_tokens: 0,
+            output_tokens: 0,
+            total_tokens: 0,
+            estimated_cost_usd: 0,
+            stages: [],
+            created_at: new Date().toISOString(),
+          };
+          setMessages((prev) => [
+            ...prev.filter((m) => m.id !== tempAsstId),
+            draftAsst,
+          ]);
+        },
+        onDone: async (res) => {
+          setActiveConvId(res.conversation_id);
+          setMessages((prev) => [
+            ...prev.filter((m) => m.id !== tempUserId && m.id !== tempAsstId && m.id !== res.user_message.id),
+            res.user_message,
+            res.assistant_message,
+          ]);
+          setConvTokens(res.conversation_tokens);
+          const detail = await fetchConversationDetail(res.conversation_id);
+          setActiveDetail(detail);
+          await loadConversations(searchQuery);
+        },
+      });
     } catch (err) {
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setMessages((prev) => prev.filter((m) => m.id !== tempUserId && m.id !== tempAsstId));
       setErrorBanner(err instanceof Error ? err.message : 'Failed to send message.');
     } finally {
       setSending(false);
@@ -361,6 +437,30 @@ export function App() {
   };
 
   const ollamaHealthy = health?.ollama?.status === 'ok';
+  const activeProviderLabel = health?.ai_provider
+    ? `${health.ai_provider.toUpperCase()} · ${health.chat_model || health.ollama?.chat_model || ''}`
+    : `Ollama · ${health?.ollama?.chat_model || ''}`;
+
+  if (!authChecked) {
+    return (
+      <div className="h-dvh w-screen flex items-center justify-center bg-[#eae6df] dark:bg-[#111b21] text-slate-600 dark:text-slate-300 text-sm">
+        Loading Alumnx AI Labs...
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return (
+      <AuthScreen
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((d) => !d)}
+        onAuthenticated={(user) => {
+          setAuthUser(user);
+          setErrorBanner(null);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="flex h-dvh w-screen overflow-hidden bg-[#eae6df] dark:bg-[#111b21] text-slate-900 dark:text-[#e9edef]">
@@ -390,7 +490,7 @@ export function App() {
                     ollamaHealthy ? 'bg-emerald-300' : 'bg-rose-400'
                   }`}
                 />
-                <span>{ollamaHealthy ? `Ollama · ${health?.ollama?.chat_model}` : 'Ollama offline'}</span>
+                <span>{ollamaHealthy ? activeProviderLabel : `${health?.ai_provider || 'Provider'} offline`}</span>
               </div>
             </div>
           </div>
@@ -534,10 +634,28 @@ export function App() {
           )}
         </div>
 
-        {/* Footer Status */}
-        <div className="border-t border-slate-200 dark:border-[#2a3942] bg-slate-50 dark:bg-[#202c33] px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
-          <span>KB: {health?.kb_chunks ?? 0} chunks</span>
-          <span>{health?.mcp_configured ? 'MCP Ready' : 'MCP Missing'}</span>
+        {/* Footer Status & Account */}
+        <div className="border-t border-slate-200 dark:border-[#2a3942] bg-slate-50 dark:bg-[#202c33] px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 truncate">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">{authUser.display_name}</span>
+              <span className="ml-1.5 rounded bg-slate-200/80 dark:bg-[#2a3942] px-1.5 py-0.5 text-[9px] uppercase font-semibold text-slate-600 dark:text-slate-300">
+                {authUser.role}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-slate-500 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-600 dark:hover:text-rose-400 transition-colors shrink-0"
+              title="Sign out"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center justify-between text-[10px]">
+            <span>KB: {health?.kb_chunks ?? 0} chunks</span>
+            <span>{health?.mcp_configured ? 'MCP Ready' : 'MCP Missing'}</span>
+          </div>
         </div>
       </aside>
 

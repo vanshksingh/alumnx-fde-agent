@@ -24,8 +24,14 @@ def test_kb_pdf_extraction_has_pages_and_sections():
 
 
 def test_rag_grounded_answer_and_out_of_kb_refusal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from backend.app.database import dispose_engines
+
     monkeypatch.setenv("DB_PATH", str(tmp_path / "test_rag.db"))
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("SECURE_COOKIES", "false")
+    dispose_engines()
     with TestClient(app) as client:
+        assert client.post("/api/auth/guest").status_code == 200
         # 1. Grounded KB question
         r1 = client.post(
             "/api/chat",
@@ -40,7 +46,8 @@ def test_rag_grounded_answer_and_out_of_kb_refusal(tmp_path: Path, monkeypatch: 
         assert len(d1["assistant_message"]["citations"]) >= 1
         assert any(c["page_number"] in (5, 7) for c in d1["assistant_message"]["citations"])
         assert d1["assistant_message"]["total_tokens"] > 0
-        assert len(d1["assistant_message"]["stages"]) >= 3
+        # Deterministic routing skips the redundant categorize LLM call
+        assert len(d1["assistant_message"]["stages"]) >= 2
 
         # 2. Multi-turn follow-up using conversation memory
         r2 = client.post(
