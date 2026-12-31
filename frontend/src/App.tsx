@@ -755,7 +755,7 @@ export function App() {
                     <span className="truncate font-medium text-slate-800 dark:text-[#e9edef]">
                       {pendingResume.name}
                     </span>
-                    <span className="text-slate-400 shrink-0">
+                    <span className="hidden sm:inline text-slate-400 shrink-0">
                       (optional: add a note like &ldquo;looking for CSE jobs&rdquo;, then Send)
                     </span>
                   </div>

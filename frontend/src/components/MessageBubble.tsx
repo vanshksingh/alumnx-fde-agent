@@ -150,7 +150,7 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
                 key={`${job.apply_url}-${idx}`}
                 className="rounded-xl border border-slate-200 dark:border-[#2a3942] bg-slate-50/70 dark:bg-[#111b21] p-3 hover:border-emerald-300 dark:hover:border-emerald-600 transition-colors space-y-2"
               >
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
                   <div className="flex items-start gap-2.5 min-w-0">
                     <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300">
                       <Briefcase className="h-4 w-4" />
@@ -172,7 +172,7 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
                     </div>
                   </div>
 
-                  <div className="flex flex-col items-end gap-1 shrink-0">
+                  <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 shrink-0">
                     {job.fit_score !== null && job.fit_score !== undefined && (
                       <span
                         className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
