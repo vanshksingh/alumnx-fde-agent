@@ -514,10 +514,14 @@ export function App() {
                       .trim()}
                   </p>
                   <div className="mt-1.5 flex items-center justify-between text-[10px]">
-                    <span className="rounded bg-slate-100 dark:bg-[#202c33] px-1.5 py-0.5 text-slate-600 dark:text-slate-300">
-                      {conv.category}
-                    </span>
-                    <span className="text-slate-400">
+                    {conv.category && conv.category !== 'Others' ? (
+                      <span className="rounded bg-slate-100 dark:bg-[#202c33] px-1.5 py-0.5 text-slate-600 dark:text-slate-300">
+                        {conv.category}
+                      </span>
+                    ) : (
+                      <span className="text-slate-400 dark:text-slate-500">General</span>
+                    )}
+                    <span className="text-slate-400 ml-auto">
                       {new Date(conv.updated_at).toLocaleDateString([], {
                         month: 'short',
                         day: 'numeric',
