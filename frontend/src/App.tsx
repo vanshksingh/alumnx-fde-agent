@@ -1,0 +1,877 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  BarChart3,
+  Cpu,
+  FileUp,
+  Menu,
+  MessageSquarePlus,
+  Mic,
+  MicOff,
+  Moon,
+  Paperclip,
+  Search,
+  Send,
+  Sparkles,
+  Sun,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  createConversation,
+  deleteConversation,
+  fetchAnalytics,
+  fetchConversationDetail,
+  fetchConversations,
+  fetchHealth,
+  sendChatMessage,
+  submitFeedback,
+  uploadResume,
+} from './api';
+import { AnalyticsDashboard } from './components/AnalyticsDashboard';
+import { AssistantAvatar } from './components/AssistantAvatar';
+import { MessageBubble } from './components/MessageBubble';
+import { TokenModal } from './components/TokenModal';
+import { useSpeechInput } from './hooks/useSpeechInput';
+import type {
+  AnalyticsData,
+  ChatMessage,
+  ConversationDetail,
+  ConversationSummary,
+  ConversationTokenSummary,
+  FeedbackValue,
+  HealthStatus,
+} from './types';
+
+const SUGGESTED_PROMPTS = [
+  'What programs does Alumnx AI Labs offer and what are the fees?',
+  'Tell me about Vijender Pochampally and his background.',
+  'What do you build in the 6-week AI FDE Accelerator curriculum?',
+  'What are the FDE Talent Hunt prizes and submission deadline?',
+  'Find AI Engineer jobs on Alumnx Jobs.',
+];
+
+const EMPTY_TOKENS: ConversationTokenSummary = {
+  input_tokens: 0,
+  output_tokens: 0,
+  total_tokens: 0,
+  estimated_cost_usd: 0,
+  local_actual_cost_usd: 0,
+  stages: [],
+};
+
+export function App() {
+  const [view, setView] = useState<'chat' | 'analytics'>('chat');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('alumnx-theme') === 'dark';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+    try {
+      localStorage.setItem('alumnx-theme', darkMode ? 'dark' : 'light');
+    } catch {
+      // ignore storage failure
+    }
+  }, [darkMode]);
+
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [activeDetail, setActiveDetail] = useState<ConversationDetail | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [convTokens, setConvTokens] = useState<ConversationTokenSummary>(EMPTY_TOKENS);
+
+  const [inputText, setInputText] = useState('');
+  const [pendingResume, setPendingResume] = useState<File | null>(null);
+  const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  const [tokenModalOpen, setTokenModalOpen] = useState(false);
+
+  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [daysFilter, setDaysFilter] = useState<number | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  const {
+    listening,
+    toggle: handleToggleSpeech,
+    haloRef,
+    barRefs,
+  } = useSpeechInput({
+    currentText: inputText,
+    onTextChange: setInputText,
+    onError: (msg) => setErrorBanner(msg),
+  });
+
+  const refreshHealth = useCallback(async () => {
+    try {
+      const h = await fetchHealth();
+      setHealth(h);
+    } catch {
+      setHealth({
+        status: 'degraded',
+        llm_provider: 'ollama',
+        ollama: { status: 'unavailable', error: 'Cannot reach backend server.' },
+        kb_chunks: 0,
+        conversations: 0,
+        mcp_configured: false,
+      });
+    }
+  }, []);
+
+  const loadConversations = useCallback(async (q?: string) => {
+    try {
+      const list = await fetchConversations(q);
+      setConversations(list);
+    } catch {
+      // handled silently if initial boot
+    }
+  }, []);
+
+  const openConversation = useCallback(async (id: string) => {
+    setErrorBanner(null);
+    try {
+      const detail = await fetchConversationDetail(id);
+      setActiveConvId(id);
+      setActiveDetail(detail);
+      setMessages(detail.messages);
+      setConvTokens(detail.conversation.token_summary);
+      setView('chat');
+      setSidebarOpen(false);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Failed to load conversation.');
+    }
+  }, []);
+
+  const loadAnalytics = useCallback(async (days: number | null) => {
+    setAnalyticsLoading(true);
+    try {
+      const res = await fetchAnalytics(days);
+      setAnalytics(res);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Failed to load analytics.');
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshHealth();
+    loadConversations();
+  }, [refreshHealth, loadConversations]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadConversations(searchQuery);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [searchQuery, loadConversations]);
+
+  useEffect(() => {
+    if (view === 'analytics') {
+      loadAnalytics(daysFilter);
+    }
+  }, [view, daysFilter, loadAnalytics]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, sending, uploading]);
+
+  const handleNewChat = () => {
+    setActiveConvId(null);
+    setActiveDetail(null);
+    setMessages([]);
+    setConvTokens(EMPTY_TOKENS);
+    setErrorBanner(null);
+    setView('chat');
+    setSidebarOpen(false);
+  };
+
+  const handleDeleteConversation = async (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    try {
+      await deleteConversation(id);
+      if (activeConvId === id) {
+        handleNewChat();
+      }
+      await loadConversations(searchQuery);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Failed to delete conversation.');
+    }
+  };
+
+  const handleSendText = async (overrideText?: string) => {
+    if (!overrideText && pendingResume) {
+      await handleSendResume(pendingResume, inputText);
+      return;
+    }
+    const text = (overrideText ?? inputText).trim();
+    if (!text || sending || uploading) return;
+
+    setErrorBanner(null);
+    if (!overrideText) setInputText('');
+    setSending(true);
+
+    // Optimistic temporary user message
+    const tempId = `temp-${Date.now()}`;
+    const optimisticMsg: ChatMessage = {
+      id: tempId,
+      conversation_id: activeConvId || 'pending',
+      role: 'user',
+      content: text,
+      message_type: 'text',
+      citations: [],
+      metadata: {},
+      question_category: null,
+      human_feedback: null,
+      ai_sentiment: null,
+      ai_sentiment_reason: '',
+      input_tokens: 0,
+      output_tokens: 0,
+      total_tokens: 0,
+      estimated_cost_usd: 0,
+      stages: [],
+      created_at: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, optimisticMsg]);
+
+    try {
+      const res = await sendChatMessage(text, activeConvId ?? undefined);
+      setActiveConvId(res.conversation_id);
+      setMessages((prev) => [
+        ...prev.filter((m) => m.id !== tempId),
+        res.user_message,
+        res.assistant_message,
+      ]);
+      setConvTokens(res.conversation_tokens);
+      const detail = await fetchConversationDetail(res.conversation_id);
+      setActiveDetail(detail);
+      await loadConversations(searchQuery);
+    } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setErrorBanner(err instanceof Error ? err.message : 'Failed to send message.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleStageResume = (file: File) => {
+    if (sending || uploading) return;
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (!['pdf', 'docx', 'doc'].includes(ext)) {
+      setErrorBanner('Please upload a resume in PDF (.pdf) or Word (.docx, .doc) format.');
+      return;
+    }
+    setErrorBanner(null);
+    setPendingResume(file);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleSendResume = async (file: File, noteText: string) => {
+    if (sending || uploading) return;
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    const cleanNote = noteText.trim();
+
+    setErrorBanner(null);
+    setPendingResume(null);
+    setInputText('');
+    setUploading(true);
+    const tempResumeId = `temp-resume-${Date.now()}`;
+    const extDot = `.${ext}`;
+    const optimisticResumeMsg: ChatMessage = {
+      id: tempResumeId,
+      conversation_id: activeConvId || 'pending',
+      role: 'user',
+      content: cleanNote || `Uploaded resume: ${file.name}`,
+      message_type: 'resume_upload',
+      citations: [],
+      metadata: {
+        filename: file.name,
+        file_size_bytes: file.size,
+        file_ext: extDot,
+        note: cleanNote || undefined,
+      },
+      question_category: 'Job Opportunities',
+      human_feedback: null,
+      ai_sentiment: null,
+      ai_sentiment_reason: '',
+      input_tokens: 0,
+      output_tokens: 0,
+      total_tokens: 0,
+      estimated_cost_usd: 0,
+      stages: [],
+      created_at: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, optimisticResumeMsg]);
+
+    try {
+      let convId = activeConvId;
+      if (!convId) {
+        const created = await createConversation(`Resume: ${file.name}`);
+        convId = created.id;
+        setActiveConvId(convId);
+      }
+
+      const res = await uploadResume(convId, file, cleanNote);
+      setMessages((prev) => [
+        ...prev.filter((m) => m.id !== tempResumeId),
+        res.user_message,
+        res.assistant_message,
+      ]);
+      setConvTokens(res.conversation_tokens);
+      const detail = await fetchConversationDetail(convId);
+      setActiveDetail(detail);
+      await loadConversations(searchQuery);
+    } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempResumeId));
+      setErrorBanner(err instanceof Error ? err.message : 'Resume analysis failed.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleFeedback = async (messageId: string, feedback: FeedbackValue) => {
+    try {
+      const updated = await submitFeedback(messageId, feedback);
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? updated : m)));
+      await loadConversations(searchQuery);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Failed to save feedback.');
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragActive(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) handleStageResume(file);
+  };
+
+  const ollamaHealthy = health?.ollama?.status === 'ok';
+
+  return (
+    <div className="flex h-dvh w-screen overflow-hidden bg-[#eae6df] dark:bg-[#111b21] text-slate-900 dark:text-[#e9edef]">
+      {/* Mobile Sidebar Backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/40 md:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Left Sidebar (WhatsApp Web style) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex w-80 flex-col border-r border-slate-200 dark:border-[#2a3942] bg-white dark:bg-[#111b21] transition-transform md:static md:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        {/* Sidebar Top Header */}
+        <div className="h-16 shrink-0 bg-[#075E54] dark:bg-[#202c33] px-4 text-white flex items-center justify-between border-r border-emerald-950/30 dark:border-[#2a3942]">
+          <div className="flex items-center gap-2.5">
+            <AssistantAvatar size="md" />
+            <div>
+              <div className="text-sm font-bold leading-tight">Alumnx AI Labs</div>
+              <div className="flex items-center gap-1.5 text-[11px] text-emerald-100 dark:text-slate-300">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    ollamaHealthy ? 'bg-emerald-300' : 'bg-rose-400'
+                  }`}
+                />
+                <span>{ollamaHealthy ? `Ollama · ${health?.ollama?.chat_model}` : 'Ollama offline'}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setDarkMode((d) => !d)}
+              className="rounded-lg p-1.5 text-emerald-100 hover:bg-white/10 hover:text-white transition-colors"
+              title={darkMode ? 'Switch to Day Mode' : 'Switch to Night Mode'}
+              aria-label={darkMode ? 'Switch to Day Mode' : 'Switch to Night Mode'}
+            >
+              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              className="rounded-lg p-1 hover:bg-white/10 md:hidden"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Navigation Switcher: Chat vs Analytics */}
+        <div className="grid grid-cols-2 gap-1.5 bg-slate-100 dark:bg-[#202c33] p-2 border-b border-slate-200 dark:border-[#2a3942]">
+          <button
+            type="button"
+            onClick={() => {
+              setView('chat');
+              setSidebarOpen(false);
+            }}
+            className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold active:scale-[0.98] transition-all ${
+              view === 'chat'
+                ? 'bg-white dark:bg-[#2a3942] text-[#075E54] dark:text-emerald-300 shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" /> Chat Agent
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setView('analytics');
+              setSidebarOpen(false);
+            }}
+            className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold active:scale-[0.98] transition-all ${
+              view === 'analytics'
+                ? 'bg-white dark:bg-[#2a3942] text-[#075E54] dark:text-emerald-300 shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5" /> Analytics
+          </button>
+        </div>
+
+        {/* Search + New Chat on one clean row */}
+        <div className="p-2.5 flex items-center gap-2 border-b border-slate-200 dark:border-[#2a3942]">
+          <div className="relative flex-1 min-w-0">
+            <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search chats..."
+              className="w-full rounded-lg bg-slate-100 dark:bg-[#202c33] pl-8 pr-3 py-1.5 text-xs text-slate-800 dark:text-[#e9edef] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={handleNewChat}
+            className="inline-flex items-center gap-1.5 shrink-0 rounded-lg bg-[#00A884] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#008f70] active:scale-[0.97] transition-all shadow-xs"
+            title="Start a new conversation"
+          >
+            <MessageSquarePlus className="h-3.5 w-3.5" /> New
+          </button>
+        </div>
+
+        {/* Persistent Conversation List */}
+        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-200/80 dark:divide-[#2a3942]">
+          {conversations.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-400">
+              No saved conversations yet. Ask a question or upload a resume to start!
+            </div>
+          ) : (
+            conversations.map((conv) => {
+              const isActive = conv.id === activeConvId && view === 'chat';
+              return (
+                <div
+                  key={conv.id}
+                  onClick={() => openConversation(conv.id)}
+                  className={`group cursor-pointer px-3.5 py-3 transition-colors ${
+                    isActive
+                      ? 'bg-emerald-50/90 dark:bg-[#2a3942] border-l-4 border-[#00A884]'
+                      : 'hover:bg-slate-50 dark:hover:bg-[#202c33]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="truncate text-xs font-semibold text-slate-900 dark:text-[#e9edef] flex-1 min-w-0">
+                      {conv.title}
+                    </div>
+                    <div className="relative flex h-5 w-16 shrink-0 items-center justify-end">
+                      <span className="font-mono text-[10px] text-slate-400 transition-opacity duration-150 group-hover:opacity-0">
+                        {conv.token_summary.total_tokens.toLocaleString()} tok
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteConversation(e, conv.id)}
+                        className="absolute right-0 opacity-0 group-hover:opacity-100 rounded-md p-1 text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-600 dark:hover:text-rose-400 transition-all duration-150"
+                        title="Delete conversation"
+                        aria-label="Delete conversation"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                    {(conv.last_message_preview || 'Empty conversation')
+                      .replace(/[`*_#>]+/g, '')
+                      .replace(/\s+[•\-]\s+/g, ' ')
+                      .trim()}
+                  </p>
+                  <div className="mt-1.5 flex items-center justify-between text-[10px]">
+                    <span className="rounded bg-slate-100 dark:bg-[#202c33] px-1.5 py-0.5 text-slate-600 dark:text-slate-300">
+                      {conv.category}
+                    </span>
+                    <span className="text-slate-400">
+                      {new Date(conv.updated_at).toLocaleDateString([], {
+                        month: 'short',
+                        day: 'numeric',
+                      })}
+                    </span>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Footer Status */}
+        <div className="border-t border-slate-200 dark:border-[#2a3942] bg-slate-50 dark:bg-[#202c33] px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
+          <span>KB: {health?.kb_chunks ?? 0} chunks</span>
+          <span>{health?.mcp_configured ? 'MCP Ready' : 'MCP Missing'}</span>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+        {view === 'analytics' ? (
+          <AnalyticsDashboard
+            data={analytics}
+            loading={analyticsLoading}
+            daysFilter={daysFilter}
+            onDaysChange={setDaysFilter}
+            onRefresh={() => loadAnalytics(daysFilter)}
+            onOpenConversation={openConversation}
+            onBackToChat={() => setView('chat')}
+          />
+        ) : (
+          <div
+            className="flex-1 flex flex-col min-h-0 relative"
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={handleDrop}
+          >
+            {/* WhatsApp Chat Header */}
+            <header className="h-16 shrink-0 bg-[#075E54] dark:bg-[#202c33] text-white px-4 flex items-center justify-between shadow-sm z-10 border-b border-transparent dark:border-[#2a3942]">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(true)}
+                  className="rounded-lg p-1.5 hover:bg-white/10 md:hidden"
+                >
+                  <Menu className="h-5 w-5" />
+                </button>
+                <AssistantAvatar size="md" />
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm truncate">Alumnx AI Labs Assistant</div>
+                  <div className="text-[11px] text-emerald-100 flex items-center gap-2 truncate">
+                    <span>{ollamaHealthy ? 'online · local RAG & MCP' : 'Ollama offline'}</span>
+                    {activeDetail?.conversation?.active_resume && (
+                      <span className="rounded bg-white/15 px-1.5 py-0.5 text-[10px]">
+                        Resume: {activeDetail.conversation.active_resume.filename}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setTokenModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium hover:bg-white/25 transition-colors"
+                  title="View conversation token & cost breakdown"
+                >
+                  <Cpu className="h-3.5 w-3.5 text-emerald-200" />
+                  <span className="hidden sm:inline font-mono">
+                    {convTokens.total_tokens.toLocaleString()} tok · ${convTokens.estimated_cost_usd.toFixed(4)}
+                  </span>
+                  <span className="sm:hidden font-mono">{convTokens.total_tokens} tok</span>
+                </button>
+              </div>
+            </header>
+
+            {/* Ollama Unavailable or Error Banner */}
+            {(!ollamaHealthy && health) && (
+              <div className="bg-rose-50 border-b border-rose-200 px-4 py-2 text-xs text-rose-800 flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+                <span>
+                  {health.ollama?.error ||
+                    'Local Ollama is unreachable at http://127.0.0.1:11434. Start Ollama to run inference.'}
+                </span>
+              </div>
+            )}
+            {errorBanner && (
+              <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                  <span>{errorBanner}</span>
+                </div>
+                <button type="button" onClick={() => setErrorBanner(null)} className="text-amber-700">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Drag-and-Drop Overlay */}
+            {dragActive && (
+              <div className="absolute inset-0 z-20 flex items-center justify-center bg-emerald-900/40 backdrop-blur-[2px]">
+                <div className="rounded-2xl bg-white px-8 py-6 text-center shadow-xl border-2 border-dashed border-emerald-500">
+                  <FileUp className="mx-auto h-10 w-10 text-emerald-600 mb-2" />
+                  <div className="font-semibold text-slate-900">Drop your resume to analyze</div>
+                  <div className="text-xs text-slate-500 mt-1">Supports PDF (.pdf) and Word (.docx, .doc)</div>
+                </div>
+              </div>
+            )}
+
+            {/* Chat Messages Scroll Area */}
+            <div className="whatsapp-wallpaper flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-4 space-y-3">
+              {messages.length === 0 ? (
+                <div className="max-w-2xl mx-auto my-6 space-y-4">
+                  <div className="rounded-2xl bg-white/95 dark:bg-[#202c33]/95 p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] text-center space-y-3">
+                    <div className="flex justify-center">
+                      <AssistantAvatar size="lg" />
+                    </div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-[#e9edef]">
+                      Welcome to Alumnx AI Labs Assistant
+                    </h2>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-lg mx-auto">
+                      Ask anything about Alumnx AI Labs programs, fees, curriculum, founder Vijender Pochampally,
+                      success stories, or the FDE Talent Hunt, or upload your PDF/Word resume to get
+                      skill-ranked job recommendations directly from Alumnx Jobs.
+                    </p>
+                    <div className="pt-1 flex flex-wrap justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#00A884] px-4 py-2 text-xs font-semibold text-white hover:bg-[#008f70] transition-colors shadow-xs"
+                      >
+                        <Paperclip className="h-3.5 w-3.5" /> Upload Resume (PDF / Word)
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="text-center text-[11px] font-medium uppercase tracking-wider text-slate-500">
+                      Try asking
+                    </div>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {SUGGESTED_PROMPTS.map((q) => (
+                        <button
+                          key={q}
+                          type="button"
+                          onClick={() => handleSendText(q)}
+                          className="rounded-full bg-white/90 dark:bg-[#202c33] hover:bg-white dark:hover:bg-[#2a3942] border border-slate-200 dark:border-[#2a3942] px-3.5 py-1.5 text-xs text-slate-700 dark:text-[#e9edef] shadow-2xs transition-colors"
+                        >
+                          {q}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                messages.map((msg, idx) => {
+                  const msgDay = new Date(msg.created_at).toLocaleDateString([], {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  });
+                  const prevDay =
+                    idx > 0
+                      ? new Date(messages[idx - 1].created_at).toLocaleDateString([], {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })
+                      : null;
+                  const showDatePill = idx === 0 || msgDay !== prevDay;
+                  return (
+                    <React.Fragment key={msg.id}>
+                      {showDatePill && (
+                        <div className="flex justify-center my-2">
+                          <span className="rounded-lg bg-white/90 px-3 py-1 text-[11px] font-medium text-slate-600 shadow-2xs border border-slate-200/70">
+                            {msgDay}
+                          </span>
+                        </div>
+                      )}
+                      <MessageBubble
+                        message={msg}
+                        onFeedback={handleFeedback}
+                        onQuickPrompt={(p) => handleSendText(p)}
+                      />
+                    </React.Fragment>
+                  );
+                })
+              )}
+
+              {(sending || uploading) && (
+                <div className="flex justify-start items-start gap-2 animate-wa-msg">
+                  <div className="mt-0.5 shrink-0">
+                    <AssistantAvatar size="sm" />
+                  </div>
+                  <div className="rounded-2xl rounded-tl-sm bg-white dark:bg-[#202c33] px-4 py-2.5 shadow-sm border border-slate-200 dark:border-[#2a3942] flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300">
+                    <div className="flex items-center gap-1" aria-hidden="true">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#00A884] wa-typing-dot" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#00A884] wa-typing-dot" style={{ animationDelay: '0.15s' }} />
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#00A884] wa-typing-dot" style={{ animationDelay: '0.3s' }} />
+                    </div>
+                    <span>
+                      {uploading
+                        ? 'Analyzing resume & ranking Alumnx Jobs...'
+                        : 'Typing...'}
+                    </span>
+                  </div>
+                </div>
+              )}
+              <div ref={chatEndRef} />
+            </div>
+
+            {/* WhatsApp Input Footer */}
+            <footer className="bg-[#f0f2f5] dark:bg-[#202c33] border-t border-slate-200 dark:border-[#2a3942] px-3 sm:px-4 py-2.5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.docx,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleStageResume(file);
+                }}
+              />
+              {pendingResume && (
+                <div className="max-w-4xl mx-auto mb-2 flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-[#2a3942] border border-emerald-300 dark:border-emerald-700/60 px-3 py-1.5 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="rounded bg-emerald-100 dark:bg-emerald-900/60 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800 dark:text-emerald-300">
+                      {pendingResume.name.split('.').pop()}
+                    </span>
+                    <span className="truncate font-medium text-slate-800 dark:text-[#e9edef]">
+                      {pendingResume.name}
+                    </span>
+                    <span className="text-slate-400 shrink-0">
+                      (optional: add a note like &ldquo;looking for CSE jobs&rdquo;, then Send)
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPendingResume(null)}
+                    className="rounded p-0.5 text-slate-400 hover:text-rose-600"
+                    aria-label="Remove attached resume"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+              <div className="max-w-4xl mx-auto flex items-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={sending || uploading}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white dark:bg-[#2a3942] text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 border border-slate-200 dark:border-[#3b4a54] shadow-2xs disabled:opacity-50 transition-colors"
+                  title="Attach PDF or Word resume"
+                >
+                  <Paperclip className="h-5 w-5" />
+                </button>
+
+                <div
+                  className={`flex-1 flex items-center gap-2.5 rounded-2xl bg-white dark:bg-[#2a3942] px-4 py-2 border transition-colors ${
+                    listening
+                      ? 'border-[#00A884] ring-2 ring-emerald-200/70 dark:ring-emerald-900/60'
+                      : 'border-slate-200 dark:border-[#3b4a54] focus-within:ring-2 focus-within:ring-emerald-500'
+                  }`}
+                >
+                  <textarea
+                    rows={1}
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSendText();
+                      }
+                    }}
+                    placeholder={
+                      listening
+                        ? 'Listening...'
+                        : pendingResume
+                          ? 'Add preferences (e.g. "looking for CSE jobs in Hyderabad") or press Send...'
+                          : 'Type a message or drop your PDF/Word resume here...'
+                    }
+                    className="w-full resize-none bg-transparent py-0.5 text-sm text-slate-900 dark:text-[#e9edef] placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none max-h-32"
+                  />
+                  {listening && (
+                    <div className="flex items-center gap-0.5 h-4 shrink-0" aria-hidden="true">
+                      {[0, 1, 2, 3, 4].map((idx) => (
+                        <span
+                          key={idx}
+                          ref={(el) => {
+                            barRefs.current[idx] = el;
+                          }}
+                          className="w-1 rounded-full bg-slate-400"
+                          style={{ height: '30%' }}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {listening || (!inputText.trim() && !pendingResume) ? (
+                  <div className="relative flex h-10 w-10 shrink-0 items-center justify-center">
+                    {listening && (
+                      <span
+                        ref={haloRef}
+                        className="pointer-events-none absolute inset-0 rounded-full bg-rose-500"
+                        style={{ transform: 'scale(1.1)', opacity: 0.25 }}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleToggleSpeech}
+                      disabled={sending || uploading}
+                      className={`relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white disabled:opacity-50 transition-colors shadow-xs ${
+                        listening
+                          ? 'bg-rose-600 hover:bg-rose-700'
+                          : 'bg-[#00A884] hover:bg-[#008f70]'
+                      }`}
+                      aria-label={listening ? 'Stop speech recognition' : 'Speak message'}
+                      title={listening ? 'Listening... stops automatically on pause' : 'Speak to type'}
+                    >
+                      {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleSendText()}
+                    disabled={sending || uploading}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#00A884] text-white hover:bg-[#008f70] disabled:opacity-50 transition-colors shadow-xs"
+                    aria-label="Send message"
+                    title="Send message"
+                  >
+                    <Send className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            </footer>
+          </div>
+        )}
+      </main>
+
+      <TokenModal
+        open={tokenModalOpen}
+        onClose={() => setTokenModalOpen(false)}
+        title={activeDetail?.conversation?.title || 'Current Conversation'}
+        summary={convTokens}
+      />
+    </div>
+  );
+}
+
+export default App;

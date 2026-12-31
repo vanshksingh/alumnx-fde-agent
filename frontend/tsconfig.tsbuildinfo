@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/api.ts","./src/main.tsx","./src/types.ts","./src/components/analyticsdashboard.tsx","./src/components/assistantavatar.tsx","./src/components/markdowntext.tsx","./src/components/messagebubble.tsx","./src/components/tokenmodal.tsx","./src/hooks/usespeechinput.ts"],"version":"5.9.3"}
