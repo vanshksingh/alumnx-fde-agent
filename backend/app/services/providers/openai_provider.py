@@ -191,6 +191,18 @@ class OpenAIProvider(LLMProvider, EmbeddingProvider):
             kwargs["temperature"] = temperature
 
         if json_format:
+            # OpenAI Responses API requires the word "json" inside input items (not only instructions).
+            has_json_word = any(
+                "json" in str(item.get("content", "")).lower() for item in input_items
+            )
+            if not has_json_word:
+                if input_items:
+                    input_items[-1] = {
+                        **input_items[-1],
+                        "content": f"{input_items[-1].get('content', '')}\n\nRespond with valid JSON.",
+                    }
+                else:
+                    input_items.append({"role": "user", "content": "Respond with valid JSON."})
             kwargs["text"] = {"format": {"type": "json_object"}}
 
         if tools:

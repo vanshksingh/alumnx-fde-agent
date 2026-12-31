@@ -239,14 +239,15 @@ def test_auth_guest_isolation_and_admin_analytics(isolated_env):
         assert client.get(f"/api/conversations/{c_alice}").status_code == 404
 
         guest_convs = client.get("/api/conversations").json()["conversations"]
-        assert len(guest_convs) == 5
+        assert len(guest_convs) == 6
         guest_an = client.get("/api/analytics")
         assert guest_an.status_code == 200
         ga = guest_an.json()
-        assert ga["kpis"]["total_conversations"] == 5
+        assert ga["kpis"]["total_conversations"] == 6
         assert ga["kpis"]["resumes_analyzed"] == 1
-        assert ga["feedback_source"]["human_provided"] == 3
-        assert ga["feedback_source"]["ai_evaluated"] == 2
+        assert ga["feedback_source"]["human_provided"] == 4
+        assert ga["feedback_source"]["ai_evaluated"] == 10
+        assert len(ga["token_trend"]) >= 5
 
         # Admin login sees global analytics across Alice + Guest
         client.post("/api/auth/logout")
@@ -259,7 +260,7 @@ def test_auth_guest_isolation_and_admin_analytics(isolated_env):
         live = client.get("/api/analytics")
         assert live.status_code == 200
         assert live.json()["is_demo"] is False
-        assert live.json()["kpis"]["total_conversations"] == 6
+        assert live.json()["kpis"]["total_conversations"] == 7
 
 
 # ---------------------------------------------------------------------------

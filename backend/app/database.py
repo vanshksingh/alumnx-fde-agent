@@ -131,6 +131,7 @@ def record_token_usage(
     duration_ms: int = 0,
     ttft_ms: int | None = None,
     mcp_calls: int = 0,
+    created_at: Any | None = None,
 ) -> TokenUsageLog:
     total_in = max(0, int(input_tokens))
     cached = min(total_in, max(0, int(cached_input_tokens)))
@@ -161,7 +162,7 @@ def record_token_usage(
         duration_ms=int(duration_ms),
         ttft_ms=int(ttft_ms) if ttft_ms is not None else None,
         mcp_calls=int(mcp_calls),
-        created_at=utc_now(),
+        created_at=created_at or utc_now(),
     )
     session.add(row)
     session.flush()
