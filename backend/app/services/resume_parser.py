@@ -18,7 +18,7 @@ from ..database import record_token_usage
 from .pricing import calculate_billable_cost
 from .providers.base import LLMProvider, parse_json_content
 
-ALLOWED_RESUME_EXTENSIONS = {".pdf", ".docx", ".doc"}
+ALLOWED_RESUME_EXTENSIONS = {".pdf", ".docx", ".doc", ".txt"}
 
 
 def validate_resume_bytes(filename: str, raw_bytes: bytes, max_bytes: int) -> str:
@@ -26,7 +26,7 @@ def validate_resume_bytes(filename: str, raw_bytes: bytes, max_bytes: int) -> st
     ext = Path(filename or "").suffix.lower()
     if ext not in ALLOWED_RESUME_EXTENSIONS:
         raise ValueError(
-            f"Unsupported resume format '{ext}'. Please upload PDF (.pdf) or Word (.docx, .doc)."
+            f"Unsupported resume format '{ext}'. Please upload PDF (.pdf), Word (.docx, .doc), or Text (.txt)."
         )
     if not raw_bytes:
         raise ValueError("Uploaded resume file is empty.")
@@ -41,6 +41,16 @@ def validate_resume_bytes(filename: str, raw_bytes: bytes, max_bytes: int) -> st
         raw_bytes.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1") or raw_bytes.startswith(b"{\\rtf")
     ):
         raise ValueError("Invalid DOC signature. Please upload a valid Word (.doc) or PDF resume.")
+    if ext == ".txt":
+        if b"\x00" in raw_bytes[:4096]:
+            raise ValueError("Invalid text file. Please upload a plain UTF-8 .txt resume.")
+        try:
+            raw_bytes.decode("utf-8")
+        except UnicodeDecodeError:
+            try:
+                raw_bytes.decode("latin-1")
+            except UnicodeDecodeError as exc:
+                raise ValueError("Text resume must be UTF-8 encoded.") from exc
     return ext
 
 
@@ -61,6 +71,12 @@ def extract_text_from_resume_bytes(raw_bytes: bytes, ext: str) -> str:
                 if cells:
                     parts.append(" | ".join(cells))
         return "\n".join(parts).strip()
+
+    if ext == ".txt":
+        try:
+            return raw_bytes.decode("utf-8").strip()
+        except UnicodeDecodeError:
+            return raw_bytes.decode("latin-1", errors="ignore").strip()
 
     # Legacy .doc: try macOS textutil in a short-lived temp file, then clean ASCII fallback
     try:
