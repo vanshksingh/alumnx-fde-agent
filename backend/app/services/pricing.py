@@ -146,9 +146,9 @@ PRICING_REGISTRY: dict[str, ModelPricing] = {
         reasoning_per_1m=1.50,
         currency="USD",
         effective_date="2027-01-01",
-        cache_min_tokens=1024,
+        cache_min_tokens=4096,
         cache_mode="explicit_or_implicit",
-        notes="Official Google AI Studio paid-tier rates ($0.25 in / $0.025 cached / $1.50 out per 1M).",
+        notes="Official Google AI Studio / Cloud paid-tier rates ($0.25 in / $0.025 cached / $1.50 out per 1M). Gemini 3 context caching minimum is 4,096 tokens.",
     ),
     "gemini-embedding-001": ModelPricing(
         provider="gemini",
