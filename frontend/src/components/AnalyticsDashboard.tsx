@@ -386,18 +386,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               {/* Question Types (clickable cross-filter) */}
               <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Question Types</h2>
-                  {selectedCategory && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCategory(null)}
-                      className="text-[10px] font-medium text-emerald-700 dark:text-emerald-300 hover:underline"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Question Types</h2>
                 {data.kpis.total_queries === 0 ? (
                   <p className="text-xs text-slate-400 py-8 text-center">No user queries recorded yet.</p>
                 ) : (
