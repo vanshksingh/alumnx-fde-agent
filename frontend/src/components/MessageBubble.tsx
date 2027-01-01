@@ -3,10 +3,12 @@ import {
   AlertCircle,
   BookOpen,
   Briefcase,
+  Check,
   CheckCheck,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   Cpu,
   ExternalLink,
   FileText,
@@ -17,6 +19,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { ChatMessage, FeedbackValue } from '../types';
+import { formatLocalTime } from '../utils/date';
 import { AssistantAvatar } from './AssistantAvatar';
 import { MarkdownText } from './MarkdownText';
 
@@ -39,15 +42,7 @@ const STAGE_LABELS: Record<string, string> = {
 };
 
 function formatTime(iso: string): string {
-  try {
-    if (!iso) return '';
-    // SQLite returns naive UTC ISO strings without a trailing 'Z' or offset; treat them as UTC.
-    const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso.trim());
-    const normalized = hasTz ? iso.trim() : `${iso.trim()}Z`;
-    return new Date(normalized).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return '';
-  }
+  return formatLocalTime(iso);
 }
 
 function formatBytes(bytes?: number): string {
@@ -60,8 +55,19 @@ function formatBytes(bytes?: number): string {
 export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPrompt, aiProvider }) => {
   const [showCitations, setShowCitations] = useState(false);
   const [showTokens, setShowTokens] = useState(false);
+  const [copied, setCopied] = useState(false);
   const isUser = message.role === 'user';
   const isLocalOllama = aiProvider === 'ollama';
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // clipboard unavailable
+    }
+  };
 
   if (isUser) {
     const isResume = message.message_type === 'resume_upload';
@@ -357,6 +363,15 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
                 {message.input_tokens}/{message.output_tokens} tok · ${message.estimated_cost_usd.toFixed(5)}
               </button>
             )}
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="rounded-md p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-[#2a3942] hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+              title={copied ? 'Copied!' : 'Copy response'}
+              aria-label="Copy response"
+            >
+              {copied ? <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" /> : <Copy className="h-3 w-3" />}
+            </button>
             <span>{formatTime(message.created_at)}</span>
           </div>
         </div>

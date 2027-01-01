@@ -29,11 +29,14 @@ from sqlalchemy import func, or_, select
 from .config import get_settings
 from .database import (
     get_conversation_token_summary,
+    get_conversations_token_summaries,
     get_message_stage_breakdown,
     init_schema,
     orm_session,
     parse_json_safe,
     record_token_usage,
+    serialize_stage_rows,
+    summarize_token_logs,
     utc_now,
 )
 from .db_models import (
@@ -135,8 +138,13 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _serialize_message(session, row: Message) -> dict[str, Any]:
-    stages = get_message_stage_breakdown(session, row.id) if row.role == "assistant" else []
+def _serialize_message(
+    session, row: Message, preloaded_stages: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    if preloaded_stages is not None:
+        stages = preloaded_stages if row.role == "assistant" else []
+    else:
+        stages = get_message_stage_breakdown(session, row.id) if row.role == "assistant" else []
     return {
         "id": row.id,
         "conversation_id": row.conversation_id,
@@ -411,9 +419,10 @@ def list_conversations(request: Request, q: str | None = Query(default=None)) ->
                 )
             )
         rows = session.execute(stmt.order_by(Conversation.updated_at.desc())).scalars().all()
+        tok_by_conv = get_conversations_token_summaries(session, [r.id for r in rows])
         items = []
         for r in rows:
-            tok = get_conversation_token_summary(session, r.id)
+            tok = tok_by_conv.get(r.id) or summarize_token_logs([])
             items.append(
                 {
                     "id": r.id,
@@ -459,8 +468,23 @@ def get_conversation(conversation_id: str, request: Request) -> dict[str, Any]:
             .where(Message.conversation_id == conv.id)
             .order_by(Message.seq.asc(), Message.created_at.asc())
         ).scalars().all()
-        messages = [_serialize_message(session, r) for r in msg_rows]
-        tok_summary = get_conversation_token_summary(session, conv.id)
+        # Single batched query for all token logs in this conversation (eliminates N+1 queries)
+        conv_tok_rows = list(
+            session.execute(
+                select(TokenUsageLog)
+                .where(TokenUsageLog.conversation_id == conv.id)
+                .order_by(TokenUsageLog.id.asc())
+            ).scalars().all()
+        )
+        stages_by_msg: dict[str, list[TokenUsageLog]] = {}
+        for tr in conv_tok_rows:
+            if tr.message_id:
+                stages_by_msg.setdefault(tr.message_id, []).append(tr)
+        messages = [
+            _serialize_message(session, r, serialize_stage_rows(stages_by_msg.get(r.id, [])))
+            for r in msg_rows
+        ]
+        tok_summary = summarize_token_logs(conv_tok_rows)
 
         resume_info = None
         if conv.active_resume_id:
@@ -584,7 +608,7 @@ async def _handle_keyword_job_search(
         suffix = (
             " Each card includes a quick fit score against your uploaded resume."
             if resume_profile
-            else " Attach your PDF or Word resume for personalized skill-gap ranking."
+            else " Attach your PDF, Word, or TXT resume for personalized skill-gap ranking."
         )
         reply_text = f"Found **{len(jobs)}** active opening(s) on Alumnx Jobs matching your search.{suffix}"
     else:
@@ -994,6 +1018,24 @@ async def chat_stream(payload: ChatRequest, request: Request) -> StreamingRespon
                                             all_jobs.append(j)
                                 except McpError as exc:
                                     sections.append(f"Unable to query Alumnx Jobs MCP right now: {exc}")
+                            elif st_intent == "job_match_resume":
+                                if resume_raw_text and resume_profile:
+                                    try:
+                                        ranked = await mcp.discover_and_rank_jobs(
+                                            session, chat_provider,
+                                            conversation_id=conv.id, user_id=user.id,
+                                            message_id=asst_msg.id, resume_text=resume_raw_text,
+                                            profile=resume_profile, preference_note=st_query,
+                                        )
+                                        tool_trace.append("discover_and_rank_jobs")
+                                        for j in ranked["jobs"]:
+                                            if j["apply_url"] not in seen_urls:
+                                                seen_urls.add(j["apply_url"])
+                                                all_jobs.append(j)
+                                    except McpError as exc:
+                                        sections.append(f"Unable to query Alumnx Jobs MCP right now: {exc}")
+                                else:
+                                    sections.append("Attach your PDF, Word, or TXT resume using the paperclip button to match jobs.")
                             else:
                                 rag_res = await answer_with_rag(
                                     session, chat_provider, embedder,

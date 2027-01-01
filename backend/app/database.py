@@ -170,13 +170,8 @@ def record_token_usage(
     return row
 
 
-def get_conversation_token_summary(session: Session, conversation_id: str) -> dict[str, Any]:
-    rows = session.execute(
-        select(TokenUsageLog)
-        .where(TokenUsageLog.conversation_id == conversation_id)
-        .order_by(TokenUsageLog.id.asc())
-    ).scalars().all()
-
+def summarize_token_logs(rows: list[TokenUsageLog]) -> dict[str, Any]:
+    """Compute conversation token & stage summary from pre-loaded TokenUsageLog rows."""
     grouped: dict[tuple[str, str, str], dict[str, Any]] = {}
     for r in rows:
         key = (r.stage, r.provider, r.model)
@@ -242,12 +237,34 @@ def get_conversation_token_summary(session: Session, conversation_id: str) -> di
     }
 
 
-def get_message_stage_breakdown(session: Session, message_id: str) -> list[dict[str, Any]]:
+def get_conversation_token_summary(session: Session, conversation_id: str) -> dict[str, Any]:
     rows = session.execute(
         select(TokenUsageLog)
-        .where(TokenUsageLog.message_id == message_id)
+        .where(TokenUsageLog.conversation_id == conversation_id)
         .order_by(TokenUsageLog.id.asc())
     ).scalars().all()
+    return summarize_token_logs(list(rows))
+
+
+def get_conversations_token_summaries(
+    session: Session, conversation_ids: list[str]
+) -> dict[str, dict[str, Any]]:
+    """Batch-load token summaries for multiple conversations in a single SQL query."""
+    if not conversation_ids:
+        return {}
+    rows = session.execute(
+        select(TokenUsageLog)
+        .where(TokenUsageLog.conversation_id.in_(conversation_ids))
+        .order_by(TokenUsageLog.id.asc())
+    ).scalars().all()
+    by_conv: dict[str, list[TokenUsageLog]] = {cid: [] for cid in conversation_ids}
+    for r in rows:
+        if r.conversation_id in by_conv:
+            by_conv[r.conversation_id].append(r)
+    return {cid: summarize_token_logs(c_rows) for cid, c_rows in by_conv.items()}
+
+
+def serialize_stage_rows(rows: list[TokenUsageLog]) -> list[dict[str, Any]]:
     return [
         {
             "stage": r.stage,
@@ -267,6 +284,15 @@ def get_message_stage_breakdown(session: Session, message_id: str) -> list[dict[
         }
         for r in rows
     ]
+
+
+def get_message_stage_breakdown(session: Session, message_id: str) -> list[dict[str, Any]]:
+    rows = session.execute(
+        select(TokenUsageLog)
+        .where(TokenUsageLog.message_id == message_id)
+        .order_by(TokenUsageLog.id.asc())
+    ).scalars().all()
+    return serialize_stage_rows(list(rows))
 
 
 def parse_json_safe(raw: str | None, default: Any) -> Any:

@@ -524,12 +524,13 @@ def get_analytics_summary(
         source = "Human Provided" if c.human_feedback else "AI Evaluated"
         eff_sent = c.human_feedback or c.ai_sentiment or "neutral"
         ct = conv_tok_map.get(c.id, {"in": 0, "out": 0, "tot": 0, "cost": 0.0})
+        norm_cat = c.category if c.category in cat_map else "Others"
         recent_conversations.append(
             {
                 "conversation_id": c.id,
                 "title": c.title,
                 "sample_question": first_q_map.get(c.id) or fallback_q_map.get(c.id) or c.title,
-                "category": c.category or "Others",
+                "category": norm_cat,
                 "sentiment": eff_sent,
                 "feedback_source": source,
                 "human_feedback": c.human_feedback,

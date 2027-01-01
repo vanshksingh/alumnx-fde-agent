@@ -34,6 +34,7 @@ import {
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { AssistantAvatar } from './components/AssistantAvatar';
 import { getCategoryBadgeClass } from './utils/categoryStyle';
+import { formatLocalDate } from './utils/date';
 import { AuthScreen } from './components/AuthScreen';
 import { MessageBubble } from './components/MessageBubble';
 import { TokenModal } from './components/TokenModal';
@@ -114,7 +115,9 @@ export function App() {
   const confirmDeleteTimerRef = useRef<number | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const lastScrollSignalRef = useRef<string>('');
 
   const {
     listening,
@@ -218,8 +221,20 @@ export function App() {
   }, [view, daysFilter, authUser, loadAnalytics]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, sending, uploading]);
+    const lastMsg = messages[messages.length - 1];
+    const signal = `${activeConvId || ''}:${messages.length}:${lastMsg?.id || ''}:${lastMsg?.content.length || 0}:${sending ? 1 : 0}:${uploading ? 1 : 0}`;
+    if (signal !== lastScrollSignalRef.current) {
+      lastScrollSignalRef.current = signal;
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [activeConvId, messages, sending, uploading]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, [inputText]);
 
   const handleNewChat = () => {
     setActiveConvId(null);
@@ -263,6 +278,7 @@ export function App() {
       // ignore logout network failure
     }
     setAuthUser(null);
+    detailCacheRef.current = {};
     setConversations([]);
     setActiveConvId(null);
     setActiveDetail(null);
@@ -354,6 +370,7 @@ export function App() {
           ]);
           setConvTokens(res.conversation_tokens);
           const detail = await fetchConversationDetail(res.conversation_id);
+          detailCacheRef.current[res.conversation_id] = detail;
           setActiveDetail(detail);
           await loadConversations(searchQuery);
         },
@@ -369,8 +386,8 @@ export function App() {
   const handleStageResume = (file: File) => {
     if (sending || uploading) return;
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
-    if (!['pdf', 'docx', 'doc'].includes(ext)) {
-      setErrorBanner('Please upload a resume in PDF (.pdf) or Word (.docx, .doc) format.');
+    if (!['pdf', 'docx', 'doc', 'txt'].includes(ext)) {
+      setErrorBanner('Please upload a resume in PDF (.pdf), Word (.docx, .doc), or Text (.txt) format.');
       return;
     }
     setErrorBanner(null);
@@ -431,6 +448,7 @@ export function App() {
       ]);
       setConvTokens(res.conversation_tokens);
       const detail = await fetchConversationDetail(convId);
+      detailCacheRef.current[convId] = detail;
       setActiveDetail(detail);
       await loadConversations(searchQuery);
     } catch (err) {
@@ -445,6 +463,13 @@ export function App() {
     try {
       const updated = await submitFeedback(messageId, feedback);
       setMessages((prev) => prev.map((m) => (m.id === messageId ? updated : m)));
+      if (activeConvId && detailCacheRef.current[activeConvId]) {
+        const cached = detailCacheRef.current[activeConvId];
+        detailCacheRef.current[activeConvId] = {
+          ...cached,
+          messages: cached.messages.map((m) => (m.id === messageId ? updated : m)),
+        };
+      }
       await loadConversations(searchQuery);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Failed to save feedback.');
@@ -652,10 +677,7 @@ export function App() {
                       {conv.category && conv.category !== 'Others' ? conv.category : 'General'}
                     </span>
                     <span className="text-slate-400 ml-auto">
-                      {new Date(conv.updated_at).toLocaleDateString([], {
-                        month: 'short',
-                        day: 'numeric',
-                      })}
+                      {formatLocalDate(conv.updated_at)}
                     </span>
                   </div>
                 </div>
@@ -755,13 +777,15 @@ export function App() {
               </div>
             </header>
 
-            {/* Ollama Unavailable or Error Banner */}
+            {/* Provider Unavailable or Error Banner */}
             {(!ollamaHealthy && health) && (
-              <div className="bg-rose-50 border-b border-rose-200 px-4 py-2 text-xs text-rose-800 flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+              <div className="bg-rose-50 dark:bg-rose-950/60 border-b border-rose-200 dark:border-rose-800 px-4 py-2 text-xs text-rose-800 dark:text-rose-200 flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
                 <span>
                   {health.ollama?.error ||
-                    'Local Ollama is unreachable at http://127.0.0.1:11434. Start Ollama to run inference.'}
+                    (health.ai_provider === 'ollama'
+                      ? 'Local Ollama is unreachable at http://127.0.0.1:11434. Start Ollama to run inference.'
+                      : `Model provider (${(health.ai_provider || 'AI').toUpperCase()}) is currently unavailable.`)}
                 </span>
               </div>
             )}
@@ -783,7 +807,7 @@ export function App() {
                 <div className="rounded-2xl bg-white px-8 py-6 text-center shadow-xl border-2 border-dashed border-emerald-500">
                   <FileUp className="mx-auto h-10 w-10 text-emerald-600 mb-2" />
                   <div className="font-semibold text-slate-900">Drop your resume to analyze</div>
-                  <div className="text-xs text-slate-500 mt-1">Supports PDF (.pdf) and Word (.docx, .doc)</div>
+                  <div className="text-xs text-slate-500 mt-1">Supports PDF (.pdf), Word (.docx, .doc), and Text (.txt)</div>
                 </div>
               </div>
             )}
@@ -835,18 +859,10 @@ export function App() {
                 </div>
               ) : (
                 messages.map((msg, idx) => {
-                  const msgDay = new Date(msg.created_at).toLocaleDateString([], {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                  });
+                  const msgDay = formatLocalDate(msg.created_at, true);
                   const prevDay =
                     idx > 0
-                      ? new Date(messages[idx - 1].created_at).toLocaleDateString([], {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })
+                      ? formatLocalDate(messages[idx - 1].created_at, true)
                       : null;
                   const showDatePill = idx === 0 || msgDay !== prevDay;
                   return (
@@ -932,7 +948,7 @@ export function App() {
                   onClick={() => fileInputRef.current?.click()}
                   disabled={sending || uploading}
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white dark:bg-[#2a3942] text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 border border-slate-200 dark:border-[#3b4a54] shadow-2xs disabled:opacity-50 transition-colors"
-                  title="Attach PDF or Word resume"
+                  title="Attach PDF, Word, or TXT resume"
                 >
                   <Paperclip className="h-5 w-5" />
                 </button>
@@ -945,6 +961,7 @@ export function App() {
                   }`}
                 >
                   <textarea
+                    ref={textareaRef}
                     rows={1}
                     value={inputText}
                     onChange={(e) => setInputText(e.target.value)}
@@ -952,6 +969,8 @@ export function App() {
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault();
                         handleSendText();
+                      } else if (e.key === 'Escape' && pendingResume) {
+                        setPendingResume(null);
                       }
                     }}
                     placeholder={

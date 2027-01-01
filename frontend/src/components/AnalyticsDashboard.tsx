@@ -367,7 +367,9 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                   <Coins className="h-5 w-5" />
                 </div>
                 <div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">Estimated Cost (API-equiv)</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    {(data.kpis.actual_cost_usd ?? 0) > 0 ? 'Estimated Spend (USD)' : 'API-Equiv Cost (Local)'}
+                  </div>
                   <div className="text-2xl font-bold text-slate-900 dark:text-[#e9edef]">
                     ${data.kpis.estimated_cost_usd.toFixed(4)}
                   </div>

@@ -73,7 +73,7 @@ OFF_TOPIC_REFUSAL = (
 ZERO_TOKEN_GREETING_REPLY = (
     "Hello! Welcome to **Alumnx AI Labs**. I can answer questions about our programs, fees, curriculum, "
     "founder Vijender Pochampally, success stories, and the FDE Talent Hunt. "
-    "You can also attach your **PDF or Word resume** right here to get ranked matching roles from Alumnx Jobs!"
+    "You can also attach your **PDF, Word, or TXT resume** right here to get ranked matching roles from Alumnx Jobs!"
 )
 
 RESUME_FOLLOWUP_PATTERNS = re.compile(
