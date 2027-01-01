@@ -361,10 +361,12 @@ def get_analytics_summary(
         resumes_count = len(session.execute(res_q.with_only_columns(Resume.id)).all())
 
     total_conversations = len(convs)
+    deleted_conv_ids = {c.id for c in convs if c.deleted_at is not None}
+    deleted_convs = [c for c in convs if c.deleted_at is not None]
     user_msgs = [m for m in msgs if m.role == "user"]
     asst_msgs = [m for m in msgs if m.role == "assistant"]
-    total_queries = len(user_msgs)
-    total_responses = len(asst_msgs)
+    total_queries = len(user_msgs) + len(deleted_convs)
+    total_responses = len(asst_msgs) + len(deleted_convs)
 
     total_in = sum(t.input_tokens for t in tok_logs)
     total_cached = sum(t.cached_input_tokens for t in tok_logs)
@@ -380,10 +382,13 @@ def get_analytics_summary(
     )
     cache_hit_pct = round((total_cached / total_in) * 100, 1) if total_in > 0 else 0.0
 
-    # Question categories
+    # Question categories (include active messages + preserved category from soft-deleted chats)
     cat_map = {c: 0 for c in QUESTION_CATEGORIES}
     for m in user_msgs:
         cat = m.question_category if m.question_category in cat_map else "Others"
+        cat_map[cat] += 1
+    for c in deleted_convs:
+        cat = c.category if c.category in cat_map else "Others"
         cat_map[cat] += 1
     cat_total = sum(cat_map.values())
     question_types = [
@@ -409,6 +414,16 @@ def get_analytics_summary(
         else:
             ai_total += 1
             ais = m.ai_sentiment if m.ai_sentiment in ai_counts else "neutral"
+            ai_counts[ais] += 1
+            combined_counts[ais] += 1
+    for c in deleted_convs:
+        if c.human_feedback in human_counts:
+            human_total += 1
+            human_counts[c.human_feedback] += 1
+            combined_counts[c.human_feedback] += 1
+        else:
+            ai_total += 1
+            ais = c.ai_sentiment if c.ai_sentiment in ai_counts else "neutral"
             ai_counts[ais] += 1
             combined_counts[ais] += 1
 
@@ -503,6 +518,12 @@ def get_analytics_summary(
             ct["out"] += t.output_tokens
             ct["tot"] += t.total_tokens
             ct["cost"] += t.estimated_cost_usd
+            if t.conversation_id in deleted_conv_ids:
+                deleted_calls += 1
+                deleted_in += t.input_tokens
+                deleted_out += t.output_tokens
+                deleted_tok += t.total_tokens
+                deleted_cost += t.estimated_cost_usd
         else:
             deleted_calls += 1
             deleted_in += t.input_tokens
@@ -521,6 +542,7 @@ def get_analytics_summary(
 
     recent_conversations = []
     for c in convs[:20]:
+        is_del = c.deleted_at is not None
         source = "Human Provided" if c.human_feedback else "AI Evaluated"
         eff_sent = c.human_feedback or c.ai_sentiment or "neutral"
         ct = conv_tok_map.get(c.id, {"in": 0, "out": 0, "tot": 0, "cost": 0.0})
@@ -528,8 +550,10 @@ def get_analytics_summary(
         recent_conversations.append(
             {
                 "conversation_id": c.id,
-                "title": c.title,
-                "sample_question": first_q_map.get(c.id) or fallback_q_map.get(c.id) or c.title,
+                "title": "Deleted chat" if is_del else c.title,
+                "sample_question": "Deleted chat (content removed)"
+                if is_del
+                else (first_q_map.get(c.id) or fallback_q_map.get(c.id) or c.title),
                 "category": norm_cat,
                 "sentiment": eff_sent,
                 "feedback_source": source,
@@ -540,25 +564,31 @@ def get_analytics_summary(
                 "total_tokens": int(ct["tot"]),
                 "estimated_cost_usd": round(float(ct["cost"]), 6),
                 "updated_at": c.updated_at.isoformat() if c.updated_at else "",
-                "is_deleted": False,
+                "is_deleted": is_del,
             }
         )
 
-    if deleted_calls > 0:
+    # Fallback audit row only for legacy orphaned token logs (conversation_id IS NULL)
+    orphan_logs = [t for t in tok_logs if t.conversation_id is None]
+    if orphan_logs:
+        o_in = sum(t.input_tokens for t in orphan_logs)
+        o_out = sum(t.output_tokens for t in orphan_logs)
+        o_tot = sum(t.total_tokens for t in orphan_logs)
+        o_cost = sum(t.estimated_cost_usd for t in orphan_logs)
         recent_conversations.append(
             {
                 "conversation_id": "__deleted__",
                 "title": "Deleted chats",
-                "sample_question": f"Deleted chats ({deleted_calls} logged call{'s' if deleted_calls != 1 else ''}, content removed)",
-                "category": "Deleted",
+                "sample_question": f"Deleted chats ({len(orphan_logs)} logged call{'s' if len(orphan_logs) != 1 else ''}, content removed)",
+                "category": "Others",
                 "sentiment": "neutral",
-                "feedback_source": "Deleted",
+                "feedback_source": "AI Evaluated",
                 "human_feedback": None,
                 "ai_sentiment": "neutral",
-                "input_tokens": int(deleted_in),
-                "output_tokens": int(deleted_out),
-                "total_tokens": int(deleted_tok),
-                "estimated_cost_usd": round(float(deleted_cost), 6),
+                "input_tokens": int(o_in),
+                "output_tokens": int(o_out),
+                "total_tokens": int(o_tot),
+                "estimated_cost_usd": round(float(o_cost), 6),
                 "updated_at": "",
                 "is_deleted": True,
             }

@@ -24,7 +24,7 @@ from typing import Any
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 
 from .config import get_settings
 from .database import (
@@ -42,6 +42,7 @@ from .database import (
 from .db_models import (
     AuthSession,
     Conversation,
+    ConversationSummary,
     JobRecommendation,
     KBChunk,
     Message,
@@ -224,6 +225,7 @@ def _get_owned_conversation(session, conversation_id: str, user: User) -> Conver
         select(Conversation).where(
             Conversation.id == conversation_id,
             Conversation.user_id == user.id,
+            Conversation.deleted_at.is_(None),
         )
     ).scalar_one_or_none()
     if conv is None:
@@ -409,7 +411,10 @@ def list_conversations(request: Request, q: str | None = Query(default=None)) ->
     cfg = get_settings()
     with orm_session(cfg) as session:
         user = require_user(request, session, cfg)
-        stmt = select(Conversation).where(Conversation.user_id == user.id)
+        stmt = select(Conversation).where(
+            Conversation.user_id == user.id,
+            Conversation.deleted_at.is_(None),
+        )
         if q and q.strip():
             like = f"%{q.strip()}%"
             stmt = stmt.where(
@@ -528,7 +533,17 @@ def delete_conversation(conversation_id: str, request: Request) -> dict[str, Any
         conv = _get_owned_conversation(session, conversation_id, user)
         rows = session.execute(select(Resume.storage_path).where(Resume.conversation_id == conv.id)).all()
         resume_paths = [r[0] for r in rows if r[0]]
-        session.delete(conv)
+        # Hard-delete all chat content, resumes, job recommendations, and summaries for privacy,
+        # while keeping conversation metadata (category, sentiment, feedback) and token_usage_logs for analytics.
+        session.execute(delete(Message).where(Message.conversation_id == conv.id))
+        session.execute(delete(Resume).where(Resume.conversation_id == conv.id))
+        session.execute(delete(JobRecommendation).where(JobRecommendation.conversation_id == conv.id))
+        session.execute(delete(ConversationSummary).where(ConversationSummary.conversation_id == conv.id))
+        conv.title = "Deleted chat"
+        conv.last_message_preview = ""
+        conv.active_resume_id = None
+        conv.deleted_at = utc_now()
+        conv.updated_at = utc_now()
 
     for raw_path in resume_paths:
         try:

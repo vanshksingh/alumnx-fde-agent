@@ -67,6 +67,7 @@ class Conversation(Base):
     human_feedback: Mapped[str | None] = mapped_column(String(20), nullable=True)
     ai_sentiment: Mapped[str] = mapped_column(String(20), nullable=False, default="neutral")
     ai_sentiment_reason: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 

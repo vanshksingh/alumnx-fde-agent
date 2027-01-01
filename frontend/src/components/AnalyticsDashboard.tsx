@@ -824,50 +824,41 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                                   : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-[#2a3942]/70'
                             } transition-colors`}
                           >
-                            <td className="py-2.5 pr-3 text-slate-400">{isDeleted ? '-' : idx + 1}</td>
+                            <td className="py-2.5 pr-3 text-slate-400">{idx + 1}</td>
                             <td className="py-2.5 pr-3 font-medium text-slate-900 dark:text-[#e9edef] max-w-xs truncate">
                               {isDeleted ? (
-                                <span className="italic text-slate-500 dark:text-slate-400">{conv.sample_question}</span>
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span className="rounded bg-slate-200/80 dark:bg-[#2a3942] px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                                    Deleted
+                                  </span>
+                                  <span className="italic text-slate-500 dark:text-slate-400 truncate">
+                                    {conv.sample_question}
+                                  </span>
+                                </span>
                               ) : (
                                 conv.sample_question
                               )}
                             </td>
                             <td className="py-2.5 pr-3">
-                              {isDeleted ? (
-                                <span className="rounded-md bg-slate-200/70 dark:bg-[#2a3942] px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                                  Deleted
-                                </span>
-                              ) : (
-                                <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${getCategoryBadgeClass(conv.category)}`}>
-                                  {conv.category}
-                                </span>
-                              )}
+                              <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${getCategoryBadgeClass(conv.category)}`}>
+                                {conv.category}
+                              </span>
                             </td>
                             <td className="py-2.5 pr-3">
-                              {isDeleted ? (
-                                <span className="text-[11px] text-slate-400">Removed</span>
-                              ) : (
-                                <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${meta.bg}`}>
-                                  {meta.label}
-                                </span>
-                              )}
+                              <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${meta.bg}`}>
+                                {meta.label}
+                              </span>
                             </td>
                             <td className="py-2.5 pr-3">
-                              {isDeleted ? (
-                                <span className="rounded-full bg-slate-200/70 dark:bg-[#2a3942] px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                                  Audit Log
-                                </span>
-                              ) : (
-                                <span
-                                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                    conv.feedback_source === 'Human Provided'
-                                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                                      : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800'
-                                  }`}
-                                >
-                                  {conv.feedback_source}
-                                </span>
-                              )}
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                  conv.feedback_source === 'Human Provided'
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                                    : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800'
+                                }`}
+                              >
+                                {conv.feedback_source}
+                              </span>
                             </td>
                             <td className="py-2.5 pr-3 text-right font-mono text-slate-700 dark:text-slate-300">
                               {conv.input_tokens.toLocaleString()} / {conv.output_tokens.toLocaleString()}
