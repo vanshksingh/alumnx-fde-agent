@@ -596,6 +596,10 @@ html,body,.canvas{height:auto!important;min-height:1000px;overflow:visible!impor
             <div class="pt">PRODUCTION &middot; Google Gemini (google-genai)</div>
             <div class="pb"><code>gemini-3.1-flash-lite</code> + <code>gemini-embedding-001</code><br/>$0.25 in &middot; $1.50 out / 1M &middot; Embed: $0.15 / 1M</div>
           </div>
+          <div class="prov-box prov-oai">
+            <div class="pt">ALT &middot; OpenAI Responses API</div>
+            <div class="pb"><code>gpt-6-luna</code> (<code>reasoning.effort=none</code>) + <code>text-embedding-3-small</code><br/>$0.10 in &middot; $0.01 cached &middot; $0.125 write &middot; $0.50 out / 1M</div>
+          </div>
           <div class="prov-box prov-local">
             <div class="pt">LOCAL DEV &middot; Ollama ($0.00 actual)</div>
             <div class="pb"><code>qwen3.5:4b</code> (think=false) + <code>nomic-embed-text</code></div>
@@ -656,7 +660,7 @@ html,body,.canvas{height:auto!important;min-height:1000px;overflow:visible!impor
   <!-- Footer: Cache-Aware Prompt Prefix Ribbon -->
   <footer class="footer">
     <div class="footer-top">
-      <span>Stable Prompt Prefix Order (Cache-Ready When Prefix Exceeds 4,096 Tokens on Gemini 3)</span>
+      <span>Stable Prompt Prefix Order (Cache-Ready: 4,096 tok min Gemini 3 &middot; 1,024 tok min OpenAI)</span>
       <span class="footer-note">Est. Gemini 3.1 Flash-Lite (no cache assumed): ~$0.000536 / query (~1,500 in + 100 out + 70-tok embed) &middot; ~$0.54 / 1k queries</span>
     </div>
     <div class="prefix-row">
