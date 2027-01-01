@@ -33,6 +33,7 @@ import {
 } from './api';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { AssistantAvatar } from './components/AssistantAvatar';
+import { getCategoryBadgeClass } from './utils/categoryStyle';
 import { AuthScreen } from './components/AuthScreen';
 import { MessageBubble } from './components/MessageBubble';
 import { TokenModal } from './components/TokenModal';
@@ -108,7 +109,9 @@ export function App() {
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [daysFilter, setDaysFilter] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const detailCacheRef = useRef<Record<string, ConversationDetail>>({});
+  const confirmDeleteTimerRef = useRef<number | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -230,12 +233,24 @@ export function App() {
 
   const handleDeleteConversation = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      if (confirmDeleteTimerRef.current) window.clearTimeout(confirmDeleteTimerRef.current);
+      confirmDeleteTimerRef.current = window.setTimeout(() => setConfirmDeleteId(null), 3000);
+      return;
+    }
+    setConfirmDeleteId(null);
+    if (confirmDeleteTimerRef.current) window.clearTimeout(confirmDeleteTimerRef.current);
     try {
       await deleteConversation(id);
+      delete detailCacheRef.current[id];
       if (activeConvId === id) {
         handleNewChat();
       }
       await loadConversations(searchQuery);
+      if (analytics) {
+        loadAnalytics(daysFilter);
+      }
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Failed to delete conversation.');
     }
@@ -523,7 +538,7 @@ export function App() {
         </div>
 
         {/* Navigation Switcher: Chat vs Analytics */}
-        <div className="grid grid-cols-2 gap-1.5 bg-slate-100 dark:bg-[#202c33] p-2 border-b border-slate-200 dark:border-[#2a3942]">
+        <div className="grid grid-cols-2 gap-1.5 bg-slate-100 dark:bg-[#111b21] p-2 border-b border-slate-200 dark:border-[#2a3942]">
           <button
             type="button"
             onClick={() => {
@@ -533,7 +548,7 @@ export function App() {
             className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold active:scale-[0.98] transition-all ${
               view === 'chat'
                 ? 'bg-white dark:bg-[#2a3942] text-[#075E54] dark:text-emerald-300 shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-[#202c33] hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" /> Chat Agent
@@ -546,8 +561,8 @@ export function App() {
             }}
             className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold active:scale-[0.98] transition-all ${
               view === 'analytics'
-                ? 'bg-white dark:bg-[#2a3942] text-[#075E54] dark:text-emerald-300 shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-[#075E54] dark:bg-[#00A884] text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-[#202c33] hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <BarChart3 className="h-3.5 w-3.5" /> Analytics
@@ -599,18 +614,26 @@ export function App() {
                     <div className="truncate text-xs font-semibold text-slate-900 dark:text-[#e9edef] flex-1 min-w-0">
                       {conv.title}
                     </div>
-                    <div className="relative flex h-5 w-16 shrink-0 items-center justify-end">
-                      <span className="font-mono text-[10px] text-slate-400 transition-opacity duration-150 group-hover:opacity-0">
+                    <div className="relative flex h-5 min-w-16 shrink-0 items-center justify-end">
+                      <span
+                        className={`font-mono text-[10px] text-slate-400 transition-opacity duration-150 ${
+                          confirmDeleteId === conv.id ? 'opacity-0' : 'group-hover:opacity-0'
+                        }`}
+                      >
                         {conv.token_summary.total_tokens.toLocaleString()} tok
                       </span>
                       <button
                         type="button"
                         onClick={(e) => handleDeleteConversation(e, conv.id)}
-                        className="absolute right-0 opacity-0 group-hover:opacity-100 rounded-md p-1 text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-600 dark:hover:text-rose-400 transition-all duration-150"
-                        title="Delete conversation"
-                        aria-label="Delete conversation"
+                        className={`absolute right-0 rounded-md transition-all duration-150 ${
+                          confirmDeleteId === conv.id
+                            ? 'opacity-100 bg-rose-600 text-white px-1.5 py-0.5 text-[10px] font-semibold shadow-xs hover:bg-rose-700'
+                            : 'opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-600 dark:hover:text-rose-400'
+                        }`}
+                        title={confirmDeleteId === conv.id ? 'Click again to delete permanently' : 'Delete conversation'}
+                        aria-label={confirmDeleteId === conv.id ? 'Confirm delete conversation' : 'Delete conversation'}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        {confirmDeleteId === conv.id ? 'Delete?' : <Trash2 className="h-3.5 w-3.5" />}
                       </button>
                     </div>
                   </div>
@@ -621,13 +644,13 @@ export function App() {
                       .trim()}
                   </p>
                   <div className="mt-1.5 flex items-center justify-between text-[10px]">
-                    {conv.category && conv.category !== 'Others' ? (
-                      <span className="rounded bg-slate-100 dark:bg-[#202c33] px-1.5 py-0.5 text-slate-600 dark:text-slate-300">
-                        {conv.category}
-                      </span>
-                    ) : (
-                      <span className="text-slate-400 dark:text-slate-500">General</span>
-                    )}
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 font-medium ${getCategoryBadgeClass(
+                        conv.category && conv.category !== 'Others' ? conv.category : 'General Inquiry'
+                      )}`}
+                    >
+                      {conv.category && conv.category !== 'Others' ? conv.category : 'General'}
+                    </span>
                     <span className="text-slate-400 ml-auto">
                       {new Date(conv.updated_at).toLocaleDateString([], {
                         month: 'short',
@@ -778,7 +801,7 @@ export function App() {
                     </h2>
                     <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-lg mx-auto">
                       Ask anything about Alumnx AI Labs programs, fees, curriculum, founder Vijender Pochampally,
-                      success stories, or the FDE Talent Hunt, or upload your PDF/Word resume to get
+                      success stories, or the FDE Talent Hunt, or upload your PDF, Word, or TXT resume to get
                       skill-ranked job recommendations directly from Alumnx Jobs.
                     </p>
                     <div className="pt-1 flex flex-wrap justify-center gap-2">
@@ -787,7 +810,7 @@ export function App() {
                         onClick={() => fileInputRef.current?.click()}
                         className="inline-flex items-center gap-1.5 rounded-full bg-[#00A884] px-4 py-2 text-xs font-semibold text-white hover:bg-[#008f70] transition-colors shadow-xs"
                       >
-                        <Paperclip className="h-3.5 w-3.5" /> Upload Resume (PDF / Word)
+                        <Paperclip className="h-3.5 w-3.5" /> Upload Resume (PDF / Word / TXT)
                       </button>
                     </div>
                   </div>
@@ -830,7 +853,7 @@ export function App() {
                     <React.Fragment key={msg.id}>
                       {showDatePill && (
                         <div className="flex justify-center my-2">
-                          <span className="rounded-lg bg-white/90 px-3 py-1 text-[11px] font-medium text-slate-600 shadow-2xs border border-slate-200/70">
+                          <span className="rounded-lg bg-white/90 dark:bg-[#202c33]/95 px-3 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 shadow-2xs border border-slate-200/70 dark:border-[#2a3942]">
                             {msgDay}
                           </span>
                         </div>
@@ -839,6 +862,7 @@ export function App() {
                         message={msg}
                         onFeedback={handleFeedback}
                         onQuickPrompt={(p) => handleSendText(p)}
+                        aiProvider={health?.ai_provider}
                       />
                     </React.Fragment>
                   );
@@ -935,7 +959,7 @@ export function App() {
                         ? 'Listening...'
                         : pendingResume
                           ? 'Add preferences (e.g. "looking for CSE jobs in Hyderabad") or press Send...'
-                          : 'Type a message or drop your PDF/Word resume here...'
+                          : 'Ask anything or attach a resume...'
                     }
                     className="w-full resize-none bg-transparent py-0.5 text-sm text-slate-900 dark:text-[#e9edef] placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none max-h-32"
                   />
@@ -1002,6 +1026,7 @@ export function App() {
         onClose={() => setTokenModalOpen(false)}
         title={activeDetail?.conversation?.title || 'Current Conversation'}
         summary={convTokens}
+        aiProvider={health?.ai_provider}
       />
     </div>
   );

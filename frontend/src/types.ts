@@ -219,6 +219,9 @@ export interface AnalyticsData {
     resumes_analyzed: number;
     mcp_calls?: number;
     avg_latency_ms?: number;
+    deleted_chat_tokens?: number;
+    deleted_chat_cost_usd?: number;
+    deleted_chat_calls?: number;
   };
   question_types: { category: string; count: number; percentage: number }[];
   sentiment_distribution: {
@@ -259,7 +262,7 @@ export interface AnalyticsData {
     sample_question: string;
     category: string;
     sentiment: FeedbackValue;
-    feedback_source: 'Human Provided' | 'AI Evaluated';
+    feedback_source: 'Human Provided' | 'AI Evaluated' | 'Deleted';
     human_feedback: FeedbackValue | null;
     ai_sentiment: FeedbackValue;
     input_tokens: number;
@@ -267,5 +270,6 @@ export interface AnalyticsData {
     total_tokens: number;
     estimated_cost_usd: number;
     updated_at: string;
+    is_deleted?: boolean;
   }[];
 }

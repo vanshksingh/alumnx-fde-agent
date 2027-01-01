@@ -10,8 +10,10 @@ import {
   MessageSquare,
   RefreshCw,
   Users,
+  X,
 } from 'lucide-react';
 import type { AnalyticsData, FeedbackValue, SentimentBucket } from '../types';
+import { getCategoryBadgeClass } from '../utils/categoryStyle';
 
 interface Props {
   data: AnalyticsData | null;
@@ -52,7 +54,12 @@ const SENTIMENT_META: Record<FeedbackValue, { label: string; color: string; bg: 
   },
 };
 
-const DonutChart: React.FC<{ bucket: SentimentBucket }> = ({ bucket }) => {
+const DonutChart: React.FC<{
+  bucket: SentimentBucket;
+  selectedSentiment: FeedbackValue | null;
+  onSelectSentiment: (value: FeedbackValue) => void;
+}> = ({ bucket, selectedSentiment, onSelectSentiment }) => {
+  const [hovered, setHovered] = useState<FeedbackValue | null>(null);
   const total = Math.max(1, bucket.total);
   const segments = [
     { key: 'happy' as const, count: bucket.happy, color: '#22c55e' },
@@ -60,54 +67,83 @@ const DonutChart: React.FC<{ bucket: SentimentBucket }> = ({ bucket }) => {
     { key: 'not_happy' as const, count: bucket.not_happy, color: '#ef4444' },
   ];
 
+  const activeKey = hovered || selectedSentiment;
+  const activeCount = activeKey ? bucket[activeKey] : bucket.total;
+  const activeLabel = activeKey ? SENTIMENT_META[activeKey].label : 'Responses';
+
   const radius = 44;
   const circumference = 2 * Math.PI * radius;
   let offsetAcc = 0;
 
   return (
-    <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5">
+    <div
+      className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5"
+      onMouseLeave={() => setHovered(null)}
+    >
       <div className="relative h-28 w-28 shrink-0">
         <svg viewBox="0 0 112 112" className="h-full w-full -rotate-90">
           <circle
             cx="56"
             cy="56"
             r={radius}
-            fill="transparent"
+            fill="none"
             className="stroke-slate-200 dark:stroke-[#2a3942]"
             strokeWidth="14"
+            pointerEvents="none"
           />
           {bucket.total > 0 &&
             segments.map((seg) => {
               const frac = seg.count / total;
               const dash = frac * circumference;
+              const isHighlighted = !activeKey || activeKey === seg.key;
               const el = (
                 <circle
                   key={seg.key}
                   cx="56"
                   cy="56"
                   r={radius}
-                  fill="transparent"
+                  fill="none"
                   stroke={seg.color}
                   strokeWidth="14"
                   strokeDasharray={`${dash} ${circumference}`}
                   strokeDashoffset={-offsetAcc}
+                  opacity={isHighlighted ? 1 : 0.28}
+                  pointerEvents="stroke"
+                  className="cursor-pointer transition-opacity duration-150"
+                  onMouseEnter={() => setHovered(seg.key)}
+                  onClick={() => onSelectSentiment(seg.key)}
                 />
               );
               offsetAcc += dash;
               return el;
             })}
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-lg font-bold text-slate-900 dark:text-[#e9edef]">{bucket.total}</span>
-          <span className="text-[10px] text-slate-500 dark:text-slate-300">Responses</span>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+          <span className="text-lg font-bold text-slate-900 dark:text-[#e9edef] tabular-nums">{activeCount}</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-300">{activeLabel}</span>
         </div>
       </div>
 
-      <div className="space-y-1.5 w-full sm:flex-1">
+      <div className="space-y-1 w-full sm:flex-1">
         {segments.map((seg) => {
           const pct = bucket.total > 0 ? Math.round((seg.count / bucket.total) * 100) : 0;
+          const isSelected = selectedSentiment === seg.key;
+          const isHovered = hovered === seg.key;
           return (
-            <div key={seg.key} className="flex items-center justify-between text-xs">
+            <button
+              key={seg.key}
+              type="button"
+              onMouseEnter={() => setHovered(seg.key)}
+              onClick={() => onSelectSentiment(seg.key)}
+              className={`w-full flex items-center justify-between text-xs rounded-lg px-2 py-1.5 transition-colors ${
+                isSelected
+                  ? 'bg-slate-100 dark:bg-[#2a3942] ring-1 ring-emerald-500/40'
+                  : isHovered
+                    ? 'bg-slate-50 dark:bg-[#111b21]/80'
+                    : 'hover:bg-slate-50 dark:hover:bg-[#111b21]/60'
+              }`}
+              title={`Click to filter conversations by ${SENTIMENT_META[seg.key].label}`}
+            >
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: seg.color }} />
                 <span className="text-slate-700 dark:text-slate-200">{SENTIMENT_META[seg.key].label}</span>
@@ -115,7 +151,7 @@ const DonutChart: React.FC<{ bucket: SentimentBucket }> = ({ bucket }) => {
               <span className="font-semibold text-slate-900 dark:text-[#e9edef]">
                 {pct}% <span className="font-normal text-slate-400">({seg.count})</span>
               </span>
-            </div>
+            </button>
           );
         })}
       </div>
@@ -133,31 +169,63 @@ export const AnalyticsDashboard: React.FC<Props> = ({
   onBackToChat,
 }) => {
   const [sentimentView, setSentimentView] = useState<'combined' | 'human_provided' | 'ai_evaluated'>('combined');
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedSentiment, setSelectedSentiment] = useState<FeedbackValue | null>(null);
+  const [selectedSource, setSelectedSource] = useState<'Human Provided' | 'AI Evaluated' | null>(null);
+  const [hoveredTrendIdx, setHoveredTrendIdx] = useState<number | null>(null);
 
   const activeBucket = useMemo(() => {
     if (!data) return { happy: 0, neutral: 0, not_happy: 0, total: 0 };
     return data.sentiment_distribution[sentimentView];
   }, [data, sentimentView]);
 
+  const filteredConversations = useMemo(() => {
+    const list = data?.recent_conversations || [];
+    return list.filter((conv) => {
+      if (selectedCategory && conv.category !== selectedCategory) return false;
+      if (selectedSentiment && conv.sentiment !== selectedSentiment) return false;
+      if (selectedSource && conv.feedback_source !== selectedSource) return false;
+      return true;
+    });
+  }, [data, selectedCategory, selectedSentiment, selectedSource]);
+
+  const hasActiveFilters = Boolean(selectedCategory || selectedSentiment || selectedSource);
+
+  const clearFilters = () => {
+    setSelectedCategory(null);
+    setSelectedSentiment(null);
+    setSelectedSource(null);
+  };
+
   const trendChart = useMemo(() => {
     const pts = data?.token_trend || [];
     if (pts.length === 0) return null;
     const maxTok = Math.max(100, ...pts.map((p) => p.total_tokens));
     const width = 460;
-    const height = 130;
-    const padX = 24;
-    const padY = 16;
+    const height = 148;
+    const padX = 28;
+    const padY = 20;
+    const bottomY = height - padY - 10;
     const stepX = pts.length > 1 ? (width - padX * 2) / (pts.length - 1) : 0;
 
     const coords = pts.map((p, idx) => {
       const x = pts.length === 1 ? width / 2 : padX + idx * stepX;
-      const y = height - padY - (p.total_tokens / maxTok) * (height - padY * 2);
+      const y = bottomY - (p.total_tokens / maxTok) * (bottomY - padY);
       return { x, y, ...p };
     });
 
     const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x} ${c.y}`).join(' ');
-    return { coords, linePath, width, height };
+    const areaPath =
+      coords.length > 1
+        ? `${linePath} L ${coords[coords.length - 1].x} ${bottomY} L ${coords[0].x} ${bottomY} Z`
+        : '';
+    return { coords, linePath, areaPath, width, height, bottomY };
   }, [data]);
+
+  const inspectedPoint =
+    trendChart && trendChart.coords.length > 0
+      ? trendChart.coords[hoveredTrendIdx ?? trendChart.coords.length - 1]
+      : null;
 
   return (
     <div className="flex-1 overflow-y-auto bg-[#f4f5f4] dark:bg-[#111b21] animate-wa-fade">
@@ -184,7 +252,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                 )}
               </h1>
               <p className="hidden sm:block text-[11px] text-emerald-100/80 dark:text-slate-300 truncate">
-                Interactions, Human vs AI sentiment, token consumption &amp; estimated costs
+                Click any category, sentiment, or feedback bar to filter conversations
               </p>
             </div>
           </div>
@@ -254,7 +322,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
 
             {/* KPI Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] flex items-center gap-3.5">
+              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-emerald-300/70 dark:hover:border-emerald-700/60 transition-colors flex items-center gap-3.5">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#075E54] dark:text-emerald-300">
                   <Users className="h-5 w-5" />
                 </div>
@@ -265,7 +333,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] flex items-center gap-3.5">
+              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-sky-300/70 dark:hover:border-sky-700/60 transition-colors flex items-center gap-3.5">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-300">
                   <MessageSquare className="h-5 w-5" />
                 </div>
@@ -276,7 +344,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] flex items-center gap-3.5">
+              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-teal-300/70 dark:hover:border-teal-700/60 transition-colors flex items-center gap-3.5">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">
                   <Cpu className="h-5 w-5" />
                 </div>
@@ -288,11 +356,13 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                   <div className="text-[11px] text-slate-400">
                     {data.kpis.total_input_tokens.toLocaleString()} in / {data.kpis.total_output_tokens.toLocaleString()} out
                     {(data.kpis.cache_hit_pct ?? 0) > 0 && ` · ${data.kpis.cache_hit_pct}% cached`}
+                    {(data.kpis.deleted_chat_tokens ?? 0) > 0 &&
+                      ` · ${(data.kpis.deleted_chat_tokens ?? 0).toLocaleString()} from deleted`}
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] flex items-center gap-3.5">
+              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-emerald-300/70 dark:hover:border-emerald-700/60 transition-colors flex items-center gap-3.5">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300">
                   <Coins className="h-5 w-5" />
                 </div>
@@ -310,36 +380,60 @@ export const AnalyticsDashboard: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Middle 3 Cards */}
+            {/* Middle 3 Interactive Cards */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              {/* Question Types */}
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-4">
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Question Types</h2>
+              {/* Question Types (clickable cross-filter) */}
+              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Question Types</h2>
+                  {selectedCategory && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategory(null)}
+                      className="text-[10px] font-medium text-emerald-700 dark:text-emerald-300 hover:underline"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
                 {data.kpis.total_queries === 0 ? (
                   <p className="text-xs text-slate-400 py-8 text-center">No user queries recorded yet.</p>
                 ) : (
-                  <div className="space-y-3">
-                    {data.question_types.map((qt) => (
-                      <div key={qt.category} className="space-y-1">
-                        <div className="flex justify-between text-xs">
-                          <span className="text-slate-700 dark:text-slate-300 font-medium">{qt.category}</span>
-                          <span className="text-slate-600 dark:text-slate-300 font-semibold">
-                            {qt.percentage}% <span className="font-normal text-slate-400">({qt.count})</span>
-                          </span>
-                        </div>
-                        <div className="h-2 rounded-full bg-slate-100 dark:bg-[#111b21] overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[#00A884] transition-all duration-300"
-                            style={{ width: `${qt.percentage}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
+                  <div className="space-y-1.5">
+                    {data.question_types.map((qt) => {
+                      const active = selectedCategory === qt.category;
+                      return (
+                        <button
+                          key={qt.category}
+                          type="button"
+                          onClick={() => setSelectedCategory(active ? null : qt.category)}
+                          className={`w-full text-left space-y-1 rounded-lg px-2 py-1.5 transition-all ${
+                            active
+                              ? 'bg-emerald-50/90 dark:bg-[#2a3942] ring-1 ring-emerald-500/40'
+                              : 'hover:bg-slate-50 dark:hover:bg-[#111b21]/60'
+                          }`}
+                          title={`Click to filter by ${qt.category}`}
+                        >
+                          <div className="flex justify-between text-xs">
+                            <span className="text-slate-700 dark:text-slate-300 font-medium">{qt.category}</span>
+                            <span className="text-slate-600 dark:text-slate-300 font-semibold">
+                              {qt.percentage}% <span className="font-normal text-slate-400">({qt.count})</span>
+                            </span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-100 dark:bg-[#111b21] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#00A884] transition-all duration-300"
+                              style={{ width: `${qt.percentage}%` }}
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
 
-              {/* Sentiment Distribution */}
+              {/* Sentiment Distribution (interactive donut + legend filter) */}
               <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Sentiment Distribution</h2>
@@ -366,20 +460,36 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                     ))}
                   </div>
                 </div>
-                <DonutChart bucket={activeBucket} />
+                <DonutChart
+                  bucket={activeBucket}
+                  selectedSentiment={selectedSentiment}
+                  onSelectSentiment={(val) =>
+                    setSelectedSentiment((cur) => (cur === val ? null : val))
+                  }
+                />
               </div>
 
-              {/* Feedback Source Differentiation */}
+              {/* Feedback Source Differentiation (clickable filter) */}
               <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-4">
                 <div>
                   <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Feedback Source</h2>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Explicitly differentiates Human Provided ratings vs AI-Evaluated sentiment
+                    Click either bar to isolate Human Provided vs AI-Evaluated rows
                   </p>
                 </div>
 
-                <div className="space-y-4 pt-1">
-                  <div className="space-y-1.5">
+                <div className="space-y-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedSource((cur) => (cur === 'Human Provided' ? null : 'Human Provided'))
+                    }
+                    className={`w-full text-left space-y-1.5 rounded-xl p-2 transition-all ${
+                      selectedSource === 'Human Provided'
+                        ? 'bg-emerald-50/90 dark:bg-[#2a3942] ring-1 ring-emerald-500/40'
+                        : 'hover:bg-slate-50 dark:hover:bg-[#111b21]/60'
+                    }`}
+                  >
                     <div className="flex justify-between text-xs">
                       <span className="font-medium text-emerald-800 dark:text-emerald-300">Human Provided</span>
                       <span className="font-bold text-slate-900 dark:text-[#e9edef]">
@@ -392,9 +502,19 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                         style={{ width: `${data.feedback_source.human_pct}%` }}
                       />
                     </div>
-                  </div>
+                  </button>
 
-                  <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedSource((cur) => (cur === 'AI Evaluated' ? null : 'AI Evaluated'))
+                    }
+                    className={`w-full text-left space-y-1.5 rounded-xl p-2 transition-all ${
+                      selectedSource === 'AI Evaluated'
+                        ? 'bg-sky-50/90 dark:bg-[#2a3942] ring-1 ring-sky-500/40'
+                        : 'hover:bg-slate-50 dark:hover:bg-[#111b21]/60'
+                    }`}
+                  >
                     <div className="flex justify-between text-xs">
                       <span className="font-medium text-sky-700 dark:text-sky-300">AI Evaluated</span>
                       <span className="font-bold text-slate-900 dark:text-[#e9edef]">
@@ -407,48 +527,123 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                         style={{ width: `${data.feedback_source.ai_pct}%` }}
                       />
                     </div>
-                  </div>
+                  </button>
                 </div>
               </div>
             </div>
 
-            {/* Token Trend & Stage Breakdown */}
+            {/* Interactive Token Trend & Stage Breakdown */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-3">
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Token Usage & Cost Trend</h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Token Usage &amp; Cost Trend</h2>
+                  {inspectedPoint && (
+                    <div className="flex items-center gap-2 rounded-lg bg-emerald-50 dark:bg-[#111b21] border border-emerald-200/70 dark:border-[#2a3942] px-2.5 py-1 text-[11px] font-mono">
+                      <span className="font-sans font-semibold text-slate-700 dark:text-slate-200">{inspectedPoint.date}</span>
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {inspectedPoint.total_tokens.toLocaleString()} tok
+                      </span>
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                        ${inspectedPoint.estimated_cost_usd.toFixed(5)}
+                      </span>
+                    </div>
+                  )}
+                </div>
                 {!trendChart ? (
                   <p className="text-xs text-slate-400 py-10 text-center">No token activity logged yet.</p>
                 ) : (
-                  <div className="space-y-2">
-                    <svg viewBox={`0 0 ${trendChart.width} ${trendChart.height}`} className="w-full h-36">
+                  <div className="space-y-1">
+                    <svg
+                      viewBox={`0 0 ${trendChart.width} ${trendChart.height}`}
+                      className="w-full h-40 overflow-visible"
+                      onMouseLeave={() => setHoveredTrendIdx(null)}
+                    >
+                      <defs>
+                        <linearGradient id="waTrendGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#00A884" stopOpacity="0.24" />
+                          <stop offset="100%" stopColor="#00A884" stopOpacity="0.01" />
+                        </linearGradient>
+                      </defs>
+                      {trendChart.areaPath && (
+                        <path d={trendChart.areaPath} fill="url(#waTrendGrad)" />
+                      )}
                       <path
                         d={trendChart.linePath}
                         fill="none"
                         stroke="#00A884"
                         strokeWidth="2.5"
                         strokeLinecap="round"
+                        strokeLinejoin="round"
                       />
-                      {trendChart.coords.map((c, i) => (
-                        <g key={i}>
-                          <circle cx={c.x} cy={c.y} r="4" fill="#075E54" stroke="#fff" strokeWidth="1.5" />
-                          <text
-                            x={c.x}
-                            y={trendChart.height - 2}
-                            textAnchor="middle"
-                            className="fill-slate-400 text-[9px]"
+                      {inspectedPoint && (
+                        <line
+                          x1={inspectedPoint.x}
+                          y1={14}
+                          x2={inspectedPoint.x}
+                          y2={trendChart.bottomY}
+                          stroke="#00A884"
+                          strokeWidth="1"
+                          strokeDasharray="3 3"
+                          opacity="0.55"
+                        />
+                      )}
+                      {trendChart.coords.map((c, i) => {
+                        const isActive =
+                          hoveredTrendIdx === i ||
+                          (hoveredTrendIdx === null && i === trendChart.coords.length - 1);
+                        return (
+                          <g
+                            key={c.date}
+                            className="cursor-pointer"
+                            onMouseEnter={() => setHoveredTrendIdx(i)}
+                            onClick={() => setHoveredTrendIdx(i)}
                           >
-                            {c.date.slice(5)}
-                          </text>
-                        </g>
-                      ))}
+                            {/* Generous invisible hit area for easy hover/tap */}
+                            <rect
+                              x={c.x - 24}
+                              y={0}
+                              width={48}
+                              height={trendChart.height}
+                              fill="transparent"
+                            />
+                            {isActive && (
+                              <circle cx={c.x} cy={c.y} r="9" fill="#00A884" opacity="0.2" />
+                            )}
+                            <circle
+                              cx={c.x}
+                              cy={c.y}
+                              r={isActive ? '5' : '3.5'}
+                              fill={isActive ? '#00A884' : '#075E54'}
+                              stroke="#fff"
+                              strokeWidth="1.5"
+                              className="transition-all duration-150"
+                            />
+                            <text
+                              x={c.x}
+                              y={trendChart.height - 4}
+                              textAnchor="middle"
+                              className={`text-[9px] transition-colors ${
+                                isActive
+                                  ? 'fill-emerald-700 dark:fill-emerald-300 font-semibold'
+                                  : 'fill-slate-400'
+                              }`}
+                            >
+                              {c.date.slice(5)}
+                            </text>
+                          </g>
+                        );
+                      })}
                     </svg>
-                    <div className="flex flex-wrap gap-3 text-[11px] text-slate-500 dark:text-slate-400">
-                      {data.token_trend.slice(-5).map((pt) => (
-                        <span key={pt.date} className="rounded bg-slate-50 dark:bg-[#111b21] px-2 py-0.5 border border-slate-200 dark:border-[#2a3942]">
-                          {pt.date}: {pt.total_tokens.toLocaleString()} tok (${pt.estimated_cost_usd.toFixed(4)})
+                    {inspectedPoint && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+                        <span>
+                          In: <strong className="font-mono text-slate-700 dark:text-slate-200">{inspectedPoint.input_tokens.toLocaleString()}</strong>
+                          {' · '}Cached: <strong className="font-mono text-emerald-700 dark:text-emerald-400">{(inspectedPoint.cached_input_tokens ?? 0).toLocaleString()}</strong>
+                          {' · '}Out: <strong className="font-mono text-slate-700 dark:text-slate-200">{inspectedPoint.output_tokens.toLocaleString()}</strong>
                         </span>
-                      ))}
-                    </div>
+                        <span className="text-[10px] text-slate-400">Hover or tap any day to inspect</span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -470,7 +665,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-[#2a3942]">
                         {data.stage_breakdown.map((st) => (
-                          <tr key={st.stage}>
+                          <tr key={st.stage} className="hover:bg-slate-50/70 dark:hover:bg-[#111b21]/50 transition-colors">
                             <td className="py-2 font-medium text-slate-800 dark:text-[#e9edef]">
                               {STAGE_LABELS[st.stage] ?? st.stage}
                             </td>
@@ -515,7 +710,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-[#2a3942]">
                       {data.provider_breakdown.map((p) => (
-                        <tr key={`${p.provider}-${p.model}`}>
+                        <tr key={`${p.provider}-${p.model}`} className="hover:bg-slate-50/70 dark:hover:bg-[#111b21]/50 transition-colors">
                           <td className="py-2 font-medium text-slate-800 dark:text-[#e9edef]">
                             <span className="uppercase text-[10px] rounded bg-slate-100 dark:bg-[#111b21] px-1.5 py-0.5 mr-2 text-slate-600 dark:text-slate-300">
                               {p.provider}
@@ -537,16 +732,63 @@ export const AnalyticsDashboard: React.FC<Props> = ({
               </div>
             )}
 
-            {/* Recent Conversations Table */}
+            {/* Recent Conversations Table (cross-filtered) */}
             <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Recent Conversations</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">
+                    Recent Conversations
+                    {hasActiveFilters && (
+                      <span className="ml-1.5 text-xs font-normal text-slate-400">
+                        ({filteredConversations.length} matching)
+                      </span>
+                    )}
+                  </h2>
+                  {selectedCategory && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategory(null)}
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${getCategoryBadgeClass(selectedCategory)}`}
+                    >
+                      {selectedCategory} <X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                  {selectedSentiment && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSentiment(null)}
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${SENTIMENT_META[selectedSentiment].bg}`}
+                    >
+                      {SENTIMENT_META[selectedSentiment].label} <X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                  {selectedSource && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSource(null)}
+                      className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-[#111b21] border border-slate-200 dark:border-[#2a3942] px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      {selectedSource} <X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      className="text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:underline"
+                    >
+                      Clear all
+                    </button>
+                  )}
+                </div>
                 <span className="text-xs text-slate-400">Click any row to open conversation</span>
               </div>
 
-              {data.recent_conversations.length === 0 ? (
+              {filteredConversations.length === 0 ? (
                 <p className="text-xs text-slate-400 py-8 text-center">
-                  Start a chat or upload a resume to populate conversation analytics.
+                  {hasActiveFilters
+                    ? 'No conversations match the selected filters.'
+                    : 'Start a chat or upload a resume to populate conversation analytics.'}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -563,40 +805,67 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-[#2a3942]">
-                      {data.recent_conversations.map((conv, idx) => {
+                      {filteredConversations.map((conv, idx) => {
+                        const isDeleted = Boolean(conv.is_deleted);
                         const meta = SENTIMENT_META[conv.sentiment] || SENTIMENT_META.neutral;
                         return (
                           <tr
                             key={conv.conversation_id}
                             onClick={() => {
-                              if (!data.is_demo) onOpenConversation(conv.conversation_id);
+                              if (!data.is_demo && !isDeleted) onOpenConversation(conv.conversation_id);
                             }}
-                            className={`${data.is_demo ? '' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-[#2a3942]/70'} transition-colors`}
+                            className={`${
+                              isDeleted
+                                ? 'bg-slate-50/70 dark:bg-[#111b21]/40 text-slate-500 dark:text-slate-400'
+                                : data.is_demo
+                                  ? ''
+                                  : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-[#2a3942]/70'
+                            } transition-colors`}
                           >
-                            <td className="py-2.5 pr-3 text-slate-400">{idx + 1}</td>
+                            <td className="py-2.5 pr-3 text-slate-400">{isDeleted ? '-' : idx + 1}</td>
                             <td className="py-2.5 pr-3 font-medium text-slate-900 dark:text-[#e9edef] max-w-xs truncate">
-                              {conv.sample_question}
+                              {isDeleted ? (
+                                <span className="italic text-slate-500 dark:text-slate-400">{conv.sample_question}</span>
+                              ) : (
+                                conv.sample_question
+                              )}
                             </td>
                             <td className="py-2.5 pr-3">
-                              <span className="rounded-md bg-slate-100 dark:bg-[#111b21] px-2 py-0.5 text-[11px] text-slate-700 dark:text-slate-300">
-                                {conv.category}
-                              </span>
+                              {isDeleted ? (
+                                <span className="rounded-md bg-slate-200/70 dark:bg-[#2a3942] px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                  Deleted
+                                </span>
+                              ) : (
+                                <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${getCategoryBadgeClass(conv.category)}`}>
+                                  {conv.category}
+                                </span>
+                              )}
                             </td>
                             <td className="py-2.5 pr-3">
-                              <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${meta.bg}`}>
-                                {meta.label}
-                              </span>
+                              {isDeleted ? (
+                                <span className="text-[11px] text-slate-400">Removed</span>
+                              ) : (
+                                <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${meta.bg}`}>
+                                  {meta.label}
+                                </span>
+                              )}
                             </td>
                             <td className="py-2.5 pr-3">
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                  conv.feedback_source === 'Human Provided'
-                                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                                    : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800'
-                                }`}
-                              >
-                                {conv.feedback_source}
-                              </span>
+                              {isDeleted ? (
+                                <span className="rounded-full bg-slate-200/70 dark:bg-[#2a3942] px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                                  Audit Log
+                                </span>
+                              ) : (
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                    conv.feedback_source === 'Human Provided'
+                                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                                      : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800'
+                                  }`}
+                                >
+                                  {conv.feedback_source}
+                                </span>
+                              )}
                             </td>
                             <td className="py-2.5 pr-3 text-right font-mono text-slate-700 dark:text-slate-300">
                               {conv.input_tokens.toLocaleString()} / {conv.output_tokens.toLocaleString()}

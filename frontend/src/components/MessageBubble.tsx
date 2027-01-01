@@ -24,6 +24,7 @@ interface Props {
   message: ChatMessage;
   onFeedback: (messageId: string, feedback: FeedbackValue) => void;
   onQuickPrompt: (prompt: string) => void;
+  aiProvider?: string;
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -56,10 +57,11 @@ function formatBytes(bytes?: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPrompt }) => {
+export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPrompt, aiProvider }) => {
   const [showCitations, setShowCitations] = useState(false);
   const [showTokens, setShowTokens] = useState(false);
   const isUser = message.role === 'user';
+  const isLocalOllama = aiProvider === 'ollama';
 
   if (isUser) {
     const isResume = message.message_type === 'resume_upload';
@@ -72,7 +74,7 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
               <div className="flex items-center gap-3 rounded-xl bg-white/75 dark:bg-[#025144] px-3 py-2.5 border border-emerald-200/80 dark:border-emerald-700/40">
                 <div
                   className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white ${
-                    ext === 'PDF' ? 'bg-rose-600' : 'bg-blue-600'
+                    ext === 'PDF' ? 'bg-rose-600' : ext === 'TXT' ? 'bg-slate-600' : 'bg-blue-600'
                   }`}
                 >
                   {ext}
@@ -328,7 +330,7 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
             {!message.human_feedback && message.ai_sentiment && (
               <span
                 className="ml-1.5 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-2 py-0.5 text-[10px] text-sky-700 dark:text-sky-300"
-                title={message.ai_sentiment_reason || 'Inferred by local Ollama'}
+                title={message.ai_sentiment_reason || 'AI-inferred sentiment'}
               >
                 AI est: {message.ai_sentiment.replace('_', ' ')}
               </span>
@@ -363,8 +365,14 @@ export const MessageBubble: React.FC<Props> = ({ message, onFeedback, onQuickPro
         {showTokens && hasStages && (
           <div className="rounded-lg bg-slate-50 dark:bg-[#111b21] border border-slate-200 dark:border-[#2a3942] p-2.5 text-[11px] space-y-1 animate-wa-fade">
             <div className="font-semibold text-slate-700 dark:text-slate-200 flex flex-wrap justify-between gap-2">
-              <span>Stage Breakdown (Local Ollama: $0.00 actual)</span>
-              <span className="text-emerald-700 dark:text-emerald-400">API-equiv: ${message.estimated_cost_usd.toFixed(5)}</span>
+              <span>
+                {isLocalOllama
+                  ? 'Stage Breakdown (Local Ollama: $0.00 actual)'
+                  : 'Stage Breakdown (Provider reported)'}
+              </span>
+              <span className="text-emerald-700 dark:text-emerald-400">
+                {isLocalOllama ? 'API-equiv' : 'Est. billed'}: ${message.estimated_cost_usd.toFixed(5)}
+              </span>
             </div>
             {message.stages.map((st, idx) => (
               <div key={idx} className="flex flex-wrap justify-between gap-2 text-slate-600 dark:text-slate-300">

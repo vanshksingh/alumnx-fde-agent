@@ -336,26 +336,29 @@ def get_analytics_summary(
     convs = session.execute(conv_q.order_by(Conversation.updated_at.desc())).scalars().all()
     conv_ids = [c.id for c in convs]
 
+    # Always load token logs scoped to user_id (or globally for admins) so spend survives chat deletion
+    tok_q = select(TokenUsageLog)
+    if user_id:
+        tok_q = tok_q.where(TokenUsageLog.user_id == user_id)
+    if cutoff:
+        tok_q = tok_q.where(TokenUsageLog.created_at >= cutoff)
+    tok_logs = session.execute(tok_q).scalars().all()
+
     if user_id and not conv_ids:
         msgs: list[Message] = []
         resumes_count = 0
-        tok_logs: list[TokenUsageLog] = []
     else:
         msg_q = select(Message)
         res_q = select(Resume)
-        tok_q = select(TokenUsageLog)
         if user_id:
             msg_q = msg_q.where(Message.conversation_id.in_(conv_ids))
             res_q = res_q.where(Resume.user_id == user_id)
-            tok_q = tok_q.where(TokenUsageLog.conversation_id.in_(conv_ids))
         if cutoff:
             msg_q = msg_q.where(Message.created_at >= cutoff)
             res_q = res_q.where(Resume.created_at >= cutoff)
-            tok_q = tok_q.where(TokenUsageLog.created_at >= cutoff)
 
         msgs = session.execute(msg_q).scalars().all()
         resumes_count = len(session.execute(res_q.with_only_columns(Resume.id)).all())
-        tok_logs = session.execute(tok_q).scalars().all()
 
     total_conversations = len(convs)
     user_msgs = [m for m in msgs if m.role == "user"]
@@ -414,6 +417,13 @@ def get_analytics_summary(
     stage_map: dict[str, dict[str, Any]] = {}
     provider_map: dict[tuple[str, str], dict[str, Any]] = {}
     conv_tok_map: dict[str, dict[str, Any]] = {}
+
+    # Track spend preserved from deleted conversations (conversation_id IS NULL)
+    deleted_in = 0
+    deleted_out = 0
+    deleted_tok = 0
+    deleted_cost = 0.0
+    deleted_calls = 0
 
     for t in tok_logs:
         day = t.created_at.strftime("%Y-%m-%d") if t.created_at else "unknown"
@@ -484,14 +494,21 @@ def get_analytics_summary(
         p["estimated_cost_usd"] += t.estimated_cost_usd
         p["actual_cost_usd"] += t.actual_cost_usd
 
-        ct = conv_tok_map.setdefault(
-            t.conversation_id,
-            {"in": 0, "out": 0, "tot": 0, "cost": 0.0},
-        )
-        ct["in"] += t.input_tokens
-        ct["out"] += t.output_tokens
-        ct["tot"] += t.total_tokens
-        ct["cost"] += t.estimated_cost_usd
+        if t.conversation_id:
+            ct = conv_tok_map.setdefault(
+                t.conversation_id,
+                {"in": 0, "out": 0, "tot": 0, "cost": 0.0},
+            )
+            ct["in"] += t.input_tokens
+            ct["out"] += t.output_tokens
+            ct["tot"] += t.total_tokens
+            ct["cost"] += t.estimated_cost_usd
+        else:
+            deleted_calls += 1
+            deleted_in += t.input_tokens
+            deleted_out += t.output_tokens
+            deleted_tok += t.total_tokens
+            deleted_cost += t.estimated_cost_usd
 
     # Build sample question lookup (skipping bare greetings)
     bare_greetings = {"hi", "hello", "hey", "hii", "namaste", "thanks", "thank you"}
@@ -522,6 +539,27 @@ def get_analytics_summary(
                 "total_tokens": int(ct["tot"]),
                 "estimated_cost_usd": round(float(ct["cost"]), 6),
                 "updated_at": c.updated_at.isoformat() if c.updated_at else "",
+                "is_deleted": False,
+            }
+        )
+
+    if deleted_calls > 0:
+        recent_conversations.append(
+            {
+                "conversation_id": "__deleted__",
+                "title": "Deleted chats",
+                "sample_question": f"Deleted chats ({deleted_calls} logged call{'s' if deleted_calls != 1 else ''}, content removed)",
+                "category": "Deleted",
+                "sentiment": "neutral",
+                "feedback_source": "Deleted",
+                "human_feedback": None,
+                "ai_sentiment": "neutral",
+                "input_tokens": int(deleted_in),
+                "output_tokens": int(deleted_out),
+                "total_tokens": int(deleted_tok),
+                "estimated_cost_usd": round(float(deleted_cost), 6),
+                "updated_at": "",
+                "is_deleted": True,
             }
         )
 
@@ -545,6 +583,9 @@ def get_analytics_summary(
             "resumes_analyzed": resumes_count,
             "mcp_calls": total_mcp_calls,
             "avg_latency_ms": avg_latency_ms,
+            "deleted_chat_tokens": int(deleted_tok),
+            "deleted_chat_cost_usd": round(float(deleted_cost), 6),
+            "deleted_chat_calls": int(deleted_calls),
         },
         "question_types": question_types,
         "sentiment_distribution": {

@@ -114,7 +114,7 @@ def init_schema(settings: Settings | None = None) -> None:
 def record_token_usage(
     session: Session,
     *,
-    conversation_id: str,
+    conversation_id: str | None,
     user_id: str | None,
     message_id: str | None,
     stage: str,

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Cpu, DollarSign, X } from 'lucide-react';
 import type { ConversationTokenSummary } from '../types';
 
@@ -7,6 +7,7 @@ interface Props {
   onClose: () => void;
   title: string;
   summary: ConversationTokenSummary;
+  aiProvider?: string;
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -20,8 +21,18 @@ const STAGE_LABELS: Record<string, string> = {
   mcp_search: 'Alumnx Jobs Search (MCP)',
 };
 
-export const TokenModal: React.FC<Props> = ({ open, onClose, title, summary }) => {
+export const TokenModal: React.FC<Props> = ({ open, onClose, title, summary, aiProvider }) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
+  const isLocalOllama = aiProvider === 'ollama';
 
   return (
     <div
@@ -77,7 +88,9 @@ export const TokenModal: React.FC<Props> = ({ open, onClose, title, summary }) =
               <div className="text-[10px] text-teal-700 dark:text-teal-400">
                 {(summary.cache_hit_pct ?? 0) > 0
                   ? `Cache hit: ${summary.cache_hit_pct}%`
-                  : 'Local Ollama: $0.00'}
+                  : isLocalOllama
+                    ? 'Local Ollama: $0.00'
+                    : 'No cache hits yet'}
               </div>
             </div>
           </div>
@@ -98,6 +111,9 @@ export const TokenModal: React.FC<Props> = ({ open, onClose, title, summary }) =
                       <th className="px-3 py-2 font-medium">Stage</th>
                       <th className="px-3 py-2 font-medium">Calls</th>
                       <th className="px-3 py-2 font-medium text-right">In</th>
+                      {(summary.cached_input_tokens ?? 0) > 0 && (
+                        <th className="px-3 py-2 font-medium text-right">Cached</th>
+                      )}
                       <th className="px-3 py-2 font-medium text-right">Out</th>
                       <th className="px-3 py-2 font-medium text-right">Est. USD</th>
                     </tr>
@@ -112,6 +128,11 @@ export const TokenModal: React.FC<Props> = ({ open, onClose, title, summary }) =
                         <td className="px-3 py-2 text-right font-mono text-slate-700 dark:text-slate-300">
                           {st.input_tokens.toLocaleString()}
                         </td>
+                        {(summary.cached_input_tokens ?? 0) > 0 && (
+                          <td className="px-3 py-2 text-right font-mono text-emerald-700 dark:text-emerald-400">
+                            {(st.cached_input_tokens ?? 0).toLocaleString()}
+                          </td>
+                        )}
                         <td className="px-3 py-2 text-right font-mono text-slate-700 dark:text-slate-300">
                           {st.output_tokens.toLocaleString()}
                         </td>
