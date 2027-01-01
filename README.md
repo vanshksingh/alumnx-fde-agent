@@ -31,13 +31,14 @@ A production-ready, WhatsApp-style conversational AI assistant built for the **A
    - Multi-turn session memory with rolling summaries, SSE streaming, voice input (Web Speech API + VAD visualizer), and query/stage/conversation token and USD cost tracking.
 
 2. **Resume Analysis & Live Alumnx Jobs Matching (Scope 2)**
-   - Drag-and-drop `.pdf`, `.docx`, and `.doc` resume upload directly in chat with magic-byte validation and serverless-safe in-memory parsing (`pypdf` / `python-docx`).
-   - Deterministic + LLM profile structuring (`reconcile_experience`) that strictly separates **internship/academic months** from **full-time experience years** so fresher resumes are never misclassified as senior.
-   - Direct backend integration with the **Alumnx Jobs MCP** server (`post_job` hard-blocked), combining multi-tool read-only discovery, deterministic fit scoring, LLM fit/gap explanations, and genuine `https://alumnx.com/jobs/...` apply links.
+   - Drag-and-drop `.pdf`, `.docx`, `.doc`, and `.txt` resume upload directly in chat with magic-byte / NUL-byte validation and serverless-safe in-memory parsing (`pypdf` / `python-docx`).
+   - Deterministic + LLM profile structuring (`reconcile_experience`) that strictly separates **internship/academic months** from **full-time experience years** so fresher resumes are never misclassified as senior, plus SHA-256 profile caching on repeat uploads.
+   - Direct backend integration with the **Alumnx Jobs MCP** server (`post_job` hard-blocked), combining multi-tool read-only discovery, deterministic fit scoring (matching required skills against both structured profile skills and raw `resume_text` so scores stay identical across fresh runs), LLM fit/gap explanations, and genuine `https://alumnx.com/jobs/...` apply links.
 
 3. **Analytics Dashboard, Human Feedback & AI Sentiment (Scope 3)**
-   - Tracks 6 question categories, per-stage token consumption, cached vs uncached input tokens, model/provider costs, MCP call counts, and multi-day token spend trends.
+   - Tracks 6 question categories, per-stage token consumption, cached vs uncached input tokens, model/provider costs, MCP call counts, and multi-day token spend trends with interactive cross-filtering.
    - Collects explicit per-message user ratings (`Happy`, `Neutral`, `Not happy`) and clearly separates **`Human Provided`** ratings from **`AI Evaluated`** sentiment.
+   - Privacy-safe chat deletion: hard-deletes messages, resumes, job recommendations, and summaries while preserving category, sentiment, feedback source, and token/cost audit logs for accurate analytics.
 
 ---
 
@@ -74,8 +75,9 @@ flowchart LR
   - **Jobs Integration:** Alumnx Jobs MCP over Streamable HTTP (JSON + SSE support, URL redaction, schema validation)
 - **Local Development Stack:**
   - `AI_PROVIDER=ollama` (`qwen3.5:4b`), `EMBEDDING_PROVIDER=ollama` (`nomic-embed-text:latest`), local SQLite (`data/alumnx.db`).
-- **Alternative Cloud Provider:**
-  - `AI_PROVIDER=gemini` (`gemini-3.8-flash` / `gemini-4-hydrogen`) and `EMBEDDING_PROVIDER=gemini` (`gemini-embedding-2`).
+- **Target Alumnx Gemini Stack (Zero Code Changes):**
+  - `AI_PROVIDER=gemini` (`GEMINI_MODEL=gemini-3.1-flash-lite`) and `EMBEDDING_PROVIDER=gemini` (`GEMINI_EMBED_MODEL=gemini-embedding-001`) via the official `google-genai` SDK.
+  - Because `text-embedding-3-small` (`1536`-dim) and `gemini-embedding-001` (`3072`-dim) use different vector spaces, switching embeddings requires running the one-time KB re-index command (`backend/.venv/bin/python -m backend.scripts.ingest_kb --force` or `POST /api/kb/reindex` as admin) to embed the `52` chunks into `pgvector` (~2s).
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for detailed sequence diagrams, RAG refusal gates, prompt prefix caching, and the 10-table ER diagram.
 
