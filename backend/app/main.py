@@ -1233,15 +1233,27 @@ async def upload_resume(
         session.flush()
 
         try:
-            profile = await analyze_resume_with_provider(
-                session,
-                chat_provider,
-                conversation_id=conv.id,
-                user_id=user.id,
-                message_id=asst_msg.id,
-                resume_text=resume_text,
-                settings=cfg,
-            )
+            # Reuse cached structured profile when the same user uploads the exact same file (sha256 match)
+            cached_resume = session.execute(
+                select(Resume)
+                .where(Resume.user_id == user.id, Resume.file_sha256 == file_sha)
+                .order_by(Resume.created_at.desc())
+                .limit(1)
+            ).scalar_one_or_none()
+            cached_profile = parse_json_safe(cached_resume.structured_json, None) if cached_resume else None
+
+            if isinstance(cached_profile, dict) and cached_profile.get("skills"):
+                profile = cached_profile
+            else:
+                profile = await analyze_resume_with_provider(
+                    session,
+                    chat_provider,
+                    conversation_id=conv.id,
+                    user_id=user.id,
+                    message_id=asst_msg.id,
+                    resume_text=resume_text,
+                    settings=cfg,
+                )
             resume_row = Resume(
                 id=resume_id,
                 conversation_id=conv.id,

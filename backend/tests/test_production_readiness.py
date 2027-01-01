@@ -425,3 +425,52 @@ def test_reconcile_experience_separates_intern_from_full_time():
     assert fit_ft["heuristic_score"] > fit_intern["heuristic_score"]
     assert "internship" in fit_intern["exp_note"].lower()
 
+
+def test_heuristic_fit_is_deterministic_across_fresh_runs():
+    from backend.app.services.mcp_jobs import compute_heuristic_fit
+
+    raw_resume = (
+        "Aarav Nair - AI Engineer. Built RAG agents with Python, FastAPI, PostgreSQL, "
+        "LangChain, and Docker. 2 years full-time experience."
+    )
+    job_one_tool = {
+        "title": "AI Engineer",
+        "company": "Think41",
+        "location": "Bengaluru",
+        "mode": "hybrid",
+        "experience_required": "1-3 yrs",
+        "skills_required": ["Python", "FastAPI", "RAG", "Docker"],
+        "portal_match_pct": 82,
+        "source_tools": ["search_jobs_by_resume"],
+    }
+    job_two_tools = {
+        **job_one_tool,
+        "source_tools": ["search_jobs_by_resume", "search_jobs_by_keyword:AI Engineer"],
+    }
+
+    profile_run1 = {
+        "skills": ["Python", "FastAPI", "RAG", "Docker", "PostgreSQL"],
+        "target_roles": ["AI Engineer"],
+        "full_time_experience_years": 2.0,
+        "internship_months": 0,
+        "summary": "AI Engineer building RAG pipelines.",
+    }
+    # Simulate minor LLM extraction variance on a fresh parse (dropped FastAPI from skills array)
+    profile_run2 = {
+        "skills": ["Python", "RAG", "Docker"],
+        "target_roles": ["ML Engineer"],
+        "full_time_experience_years": 2.0,
+        "internship_months": 0,
+        "summary": "Engineer working on LLM systems.",
+    }
+
+    fit1 = compute_heuristic_fit(job_one_tool, profile_run1, preference_note="", resume_text=raw_resume)
+    fit2 = compute_heuristic_fit(
+        job_two_tools,
+        profile_run2,
+        preference_note="re-rank my resume for relevant jobs",
+        resume_text=raw_resume,
+    )
+    assert fit1["heuristic_score"] == fit2["heuristic_score"]
+    assert fit1["matched_skills"] == fit2["matched_skills"]
+

@@ -213,16 +213,35 @@ def _extract_preference_keywords(note: str) -> list[str]:
     return tokens[:2]
 
 
+PREF_STOPWORDS = {
+    "a", "an", "the", "my", "me", "for", "to", "in", "at", "of", "on", "with",
+    "and", "or", "is", "are", "please", "can", "you", "find", "search", "show",
+    "get", "match", "rank", "rerank", "re-rank", "filter", "using", "based",
+    "resume", "cv", "profile", "job", "jobs", "role", "roles", "opening",
+    "openings", "relevant", "matching", "best", "top", "looking", "want",
+}
+
+
 def compute_heuristic_fit(
     job: dict[str, Any],
     profile: dict[str, Any],
     preference_note: str = "",
+    resume_text: str = "",
 ) -> dict[str, Any]:
-    """Deterministic skill overlap, experience alignment, and composite fit score."""
+    """Deterministic skill overlap, experience alignment, and composite fit score.
+
+    Checks required skills against both structured profile skills AND raw resume_text
+    so minor LLM extraction variance across fresh runs never shifts fit scores.
+    """
     cand_skills_raw = profile.get("skills") or []
     cand_skills_norm = {s.lower() for s in cand_skills_raw}
     cand_text_blob = " ".join(
-        [profile.get("summary", ""), *cand_skills_raw, *(profile.get("target_roles") or [])]
+        [
+            resume_text or "",
+            profile.get("summary", ""),
+            *cand_skills_raw,
+            *(profile.get("target_roles") or []),
+        ]
     ).lower()
 
     req_skills = job.get("skills_required") or []
@@ -234,7 +253,7 @@ def compute_heuristic_fit(
         if (
             req_l in cand_skills_norm
             or any(req_l in cs or cs in req_l for cs in cand_skills_norm)
-            or req_l in cand_text_blob
+            or (len(req_l) >= 2 and re.search(rf"(?<![a-z0-9]){re.escape(req_l)}(?![a-z0-9])", cand_text_blob))
         ):
             matched_skills.append(req)
         else:
@@ -277,15 +296,19 @@ def compute_heuristic_fit(
             exp_note = f"Exceeds {job['experience_required']} ({cand_label})"
 
     portal_pct = job.get("portal_match_pct")
-    multi_source_bonus = 6.0 if len(job.get("source_tools", [])) > 1 else 0.0
 
     pref_bonus = 0.0
     if preference_note.strip():
-        pref_terms = [w for w in re.findall(r"[a-z0-9+#]+", preference_note.lower()) if len(w) >= 2]
-        job_blob = f"{job['title']} {job['company']} {job['location']} {job['mode']} {' '.join(req_skills)}".lower()
-        pref_hits = sum(1 for t in pref_terms if t in job_blob)
-        if pref_hits > 0:
-            pref_bonus = min(14.0, pref_hits * 5.0)
+        pref_terms = [
+            w
+            for w in re.findall(r"[a-z0-9+#]+", preference_note.lower())
+            if len(w) >= 2 and w not in PREF_STOPWORDS
+        ]
+        if pref_terms:
+            job_blob = f"{job['title']} {job['company']} {job['location']} {job['mode']} {' '.join(req_skills)}".lower()
+            pref_hits = sum(1 for t in pref_terms if t in job_blob)
+            if pref_hits > 0:
+                pref_bonus = min(14.0, pref_hits * 5.0)
 
     if portal_pct is not None:
         base_score = (
@@ -293,7 +316,6 @@ def compute_heuristic_fit(
             + 0.25 * exp_score
             + 0.25 * portal_pct
             + 0.10 * title_score
-            + multi_source_bonus
             + pref_bonus
         )
     else:
@@ -301,7 +323,6 @@ def compute_heuristic_fit(
             0.48 * skill_score
             + 0.30 * exp_score
             + 0.22 * title_score
-            + multi_source_bonus
             + pref_bonus
         )
 
@@ -522,7 +543,14 @@ class McpJobsClient:
             }
 
         for job in candidates:
-            job.update(compute_heuristic_fit(job, profile, preference_note=preference_note))
+            job.update(
+                compute_heuristic_fit(
+                    job,
+                    profile,
+                    preference_note=preference_note,
+                    resume_text=resume_text,
+                )
+            )
 
         candidates.sort(key=lambda j: j["heuristic_score"], reverse=True)
         shortlist = candidates[: min(top_n + 2, 8)]
