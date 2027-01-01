@@ -362,7 +362,7 @@ html,body,.canvas{height:auto!important;min-height:1000px;overflow:visible!impor
     <div class="header-pills">
       <div class="hpill"><div class="val am">-48.5%</div><div class="lbl">LLM Calls</div></div>
       <div class="hpill"><div class="val am">-63.7%</div><div class="lbl">Total Tokens</div></div>
-      <div class="hpill"><div class="val em">$0.89 / 10k</div><div class="lbl">GPT-6 Luna (80% Hit)</div></div>
+      <div class="hpill"><div class="val em">$0.26 / 1k</div><div class="lbl">Gemini 3.1 Flash-Lite</div></div>
       <div class="hpill"><div class="val ro">BLOCKED</div><div class="lbl">MCP post_job</div></div>
     </div>
   </header>
@@ -592,17 +592,13 @@ html,body,.canvas{height:auto!important;min-height:1000px;overflow:visible!impor
           Independent <code>AI_PROVIDER</code> &amp; <code>EMBEDDING_PROVIDER</code>. Returns HTTP <code>503</code> if unavailable.
         </div>
         <div style="margin-top: 9px; display: grid; gap: 7px;">
+          <div class="prov-box prov-gem">
+            <div class="pt">PRODUCTION &middot; Google Gemini (google-genai)</div>
+            <div class="pb"><code>gemini-3.1-flash-lite</code> + <code>gemini-embedding-001</code><br/>$0.25 in &middot; $0.025 cached &middot; $1.50 out / 1M &middot; Context caching</div>
+          </div>
           <div class="prov-box prov-local">
             <div class="pt">LOCAL DEV &middot; Ollama ($0.00 actual)</div>
             <div class="pb"><code>qwen3.5:4b</code> (think=false) + <code>nomic-embed-text</code></div>
-          </div>
-          <div class="prov-box prov-gem">
-            <div class="pt">PROD DEFAULT &middot; Google Gemini (google-genai)</div>
-            <div class="pb"><code>gemini-3.8-flash</code> / <code>gemini-4-hydrogen</code> (implicit cache)</div>
-          </div>
-          <div class="prov-box prov-oai">
-            <div class="pt">PROD ALT &middot; OpenAI Responses API</div>
-            <div class="pb"><code>gpt-6-luna</code> (<code>reasoning.effort=none</code>) + <code>text-embedding-3-small</code><br/>$0.10 in &middot; $0.01 cached &middot; $0.125 write &middot; $0.50 out / 1M</div>
           </div>
         </div>
       </div>
@@ -625,7 +621,7 @@ html,body,.canvas{height:auto!important;min-height:1000px;overflow:visible!impor
       <div id="c-db" class="card tall">
         <div class="card-title">Database &amp; Migrations <span class="badge b-sl">Alembic</span></div>
         <div class="card-body">
-          <strong>Prod:</strong> Neon PostgreSQL + <code>pgvector</code> (<code>NullPool</code> pooled runtime, unpooled URL for Alembic migrations).<br/>
+          <strong>Prod:</strong> Neon PostgreSQL + <code>pgvector</code> (warm pooled runtime in <code>sin1</code>, unpooled URL for Alembic migrations).<br/>
           <strong>Local:</strong> SQLite (zero external setup).<br/>
           <strong>10 Tables:</strong> <code>users</code>, <code>sessions</code>, <code>conversations</code>, <code>conversation_summaries</code>, <code>messages</code>, <code>token_usage_logs</code>, <code>resumes</code>, <code>job_recommendations</code>, <code>kb_chunks</code>, <code>rate_limit_buckets</code>.
         </div>
@@ -660,8 +656,8 @@ html,body,.canvas{height:auto!important;min-height:1000px;overflow:visible!impor
   <!-- Footer: Cache-Aware Prompt Prefix Ribbon -->
   <footer class="footer">
     <div class="footer-top">
-      <span>Cache-Aware Prompt Prefix Order (Maximizes Automatic Prefix Caching on Gemini 4 &amp; GPT-6 Luna)</span>
-      <span class="footer-note">Benchmark (gpt-6-luna): $3.33 baseline &rarr; $1.44 (0% hit) / $0.89 (80% hit) per 10,000 turns &middot; Static prefix: 279 tok (no artificial padding)</span>
+      <span>Cache-Aware Prompt Prefix Order (Maximizes Context Caching on Gemini 3.1 Flash-Lite)</span>
+      <span class="footer-note">Est. Gemini 3.1 Flash-Lite cost: ~$0.000525 uncached / ~$0.000255 cached (80% hit) per query (~1,500 in / ~100 out tok)</span>
     </div>
     <div class="prefix-row">
       <div class="pbox p-em"><strong>1. Static System Prefix</strong><span>Persona, grounding &amp; safety rules (fixed)</span></div>

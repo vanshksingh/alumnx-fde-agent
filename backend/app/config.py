@@ -184,10 +184,10 @@ def get_settings() -> Settings:
         os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-small").strip() or "text-embedding-3-small"
     )
 
-    gemini_model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+    gemini_model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip() or "gemini-3.1-flash-lite"
     gemini_fast = os.getenv("GEMINI_FAST_MODEL", gemini_model).strip() or gemini_model
     gemini_embed = embed_override if (embed_provider == "gemini" and embed_override) else (
-        os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-2").strip() or "gemini-embedding-2"
+        os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001").strip() or "gemini-embedding-001"
     )
 
     ollama_chat = os.getenv("OLLAMA_CHAT_MODEL", "qwen3.5:4b").strip() or "qwen3.5:4b"
