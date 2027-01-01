@@ -593,8 +593,12 @@ html,body,.canvas{height:auto!important;min-height:1000px;overflow:visible!impor
         </div>
         <div style="margin-top: 9px; display: grid; gap: 7px;">
           <div class="prov-box prov-gem">
-            <div class="pt">PRODUCTION &middot; Google Gemini (google-genai)</div>
-            <div class="pb"><code>gemini-3.1-flash-lite</code> + <code>gemini-embedding-001</code><br/>$0.25 in &middot; $0.025 cached &middot; $1.50 out / 1M &middot; Context caching</div>
+            <div class="pt">PROD (ALUMNX KEY) &middot; Google Gemini (google-genai)</div>
+            <div class="pb"><code>gemini-3.1-flash-lite</code> + <code>gemini-embedding-001</code><br/>$0.25 in &middot; $0.025 cached &middot; $1.50 out / 1M</div>
+          </div>
+          <div class="prov-box prov-oai">
+            <div class="pt">PROD ALT (PERSONAL KEY) &middot; OpenAI Responses API</div>
+            <div class="pb"><code>gpt-6-luna</code> (<code>reasoning.effort=none</code>) + <code>text-embedding-3-small</code><br/>$0.10 in &middot; $0.01 cached &middot; $0.125 write &middot; $0.50 out / 1M</div>
           </div>
           <div class="prov-box prov-local">
             <div class="pt">LOCAL DEV &middot; Ollama ($0.00 actual)</div>
@@ -656,8 +660,8 @@ html,body,.canvas{height:auto!important;min-height:1000px;overflow:visible!impor
   <!-- Footer: Cache-Aware Prompt Prefix Ribbon -->
   <footer class="footer">
     <div class="footer-top">
-      <span>Cache-Aware Prompt Prefix Order (Maximizes Context Caching on Gemini 3.1 Flash-Lite)</span>
-      <span class="footer-note">Est. Gemini 3.1 Flash-Lite cost: ~$0.000525 uncached / ~$0.000255 cached (80% hit) per query (~1,500 in / ~100 out tok)</span>
+      <span>Cache-Aware Prompt Prefix Order (Maximizes Context Caching on Gemini 3.1 Flash-Lite &amp; GPT-6 Luna)</span>
+      <span class="footer-note">Est. per query (~1,500 in / ~100 out): Gemini 3.1 Flash-Lite ~$0.00053 uncached / ~$0.00026 cached &middot; GPT-6 Luna ~$0.00020 / ~$0.00009</span>
     </div>
     <div class="prefix-row">
       <div class="pbox p-em"><strong>1. Static System Prefix</strong><span>Persona, grounding &amp; safety rules (fixed)</span></div>
