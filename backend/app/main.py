@@ -1175,10 +1175,13 @@ async def upload_resume(
         raise HTTPException(status_code=400, detail=f"Could not parse resume text ({type(exc).__name__}).") from exc
 
     if len(resume_text.strip()) < 30:
-        raise HTTPException(
-            status_code=400,
-            detail="Very little readable text was found in this file. Please upload a text-based PDF or Word resume.",
+        detail = (
+            "Flattened or scanned image-only PDFs are not supported. "
+            "Please upload a text-based PDF, Word (.docx, .doc), or Text (.txt) resume."
+            if ext == ".pdf"
+            else "Very little readable text was found in this file. Please upload a text-based PDF, Word (.docx, .doc), or Text (.txt) resume."
         )
+        raise HTTPException(status_code=400, detail=detail)
 
     file_sha = hashlib.sha256(raw_bytes).hexdigest()
     resume_id = str(uuid.uuid4())
