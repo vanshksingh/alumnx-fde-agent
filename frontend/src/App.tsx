@@ -68,7 +68,11 @@ const EMPTY_TOKENS: ConversationTokenSummary = {
 };
 
 export function App() {
-  const [view, setView] = useState<'chat' | 'analytics'>('chat');
+  const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const previewLoader = searchParams?.get('previewLoader') === '1';
+  const previewAnalyticsLoader = searchParams?.get('previewAnalyticsLoader') === '1';
+
+  const [view, setView] = useState<'chat' | 'analytics'>(previewAnalyticsLoader ? 'analytics' : 'chat');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -112,6 +116,7 @@ export function App() {
   const [daysFilter, setDaysFilter] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const detailCacheRef = useRef<Record<string, ConversationDetail>>({});
+  const prefetchInFlightRef = useRef<Set<string>>(new Set());
   const confirmDeleteTimerRef = useRef<number | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -152,6 +157,21 @@ export function App() {
       setConversations(list);
     } catch {
       // handled silently if initial boot
+    }
+  }, []);
+
+  const prefetchConversation = useCallback(async (id: string) => {
+    if (detailCacheRef.current[id] || prefetchInFlightRef.current.has(id)) return;
+    prefetchInFlightRef.current.add(id);
+    try {
+      const detail = await fetchConversationDetail(id);
+      if (!detailCacheRef.current[id]) {
+        detailCacheRef.current[id] = detail;
+      }
+    } catch {
+      // silent background prefetch failure
+    } finally {
+      prefetchInFlightRef.current.delete(id);
     }
   }, []);
 
@@ -213,6 +233,45 @@ export function App() {
     }, 200);
     return () => clearTimeout(timer);
   }, [authUser, searchQuery, loadConversations]);
+
+  useEffect(() => {
+    if (!authUser || searchQuery.trim() || conversations.length === 0) return;
+    let cancelled = false;
+    const targets = conversations
+      .slice(0, 5)
+      .map((c) => c.id)
+      .filter((id) => id !== activeConvId && !detailCacheRef.current[id]);
+    if (targets.length === 0) return;
+
+    const runPrefetch = async () => {
+      for (const id of targets) {
+        if (cancelled) return;
+        await prefetchConversation(id);
+      }
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+    if (win.requestIdleCallback) {
+      const handle = win.requestIdleCallback(() => {
+        void runPrefetch();
+      }, { timeout: 1500 });
+      return () => {
+        cancelled = true;
+        win.cancelIdleCallback?.(handle);
+      };
+    }
+
+    const timer = window.setTimeout(() => {
+      void runPrefetch();
+    }, 600);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [authUser, conversations, activeConvId, searchQuery, prefetchConversation]);
 
   useEffect(() => {
     if (view === 'analytics' && authUser) {
@@ -488,10 +547,26 @@ export function App() {
     ? `${health.ai_provider.toUpperCase()} · ${health.chat_model || health.ollama?.chat_model || ''}`
     : `Ollama · ${health?.ollama?.chat_model || ''}`;
 
-  if (!authChecked) {
+  if (!authChecked || previewLoader) {
     return (
-      <div className="h-dvh w-screen flex items-center justify-center bg-[#eae6df] dark:bg-[#111b21] text-slate-600 dark:text-slate-300 text-sm">
-        Loading Alumnx AI Labs...
+      <div
+        className="whatsapp-wallpaper h-dvh w-screen flex items-center justify-center p-4"
+        role="status"
+        aria-live="polite"
+        aria-label="Loading Alumnx AI Labs"
+      >
+        <div className="flex flex-col items-center gap-3">
+          <div className="relative flex items-center justify-center">
+            <span
+              className="absolute inset-[-5px] rounded-full border-2 border-[#00A884]/20 border-t-[#00A884] animate-spin"
+              aria-hidden="true"
+            />
+            <AssistantAvatar size="lg" />
+          </div>
+          <span className="text-sm font-semibold text-[#075E54] dark:text-[#e9edef] tracking-tight">
+            Alumnx AI Labs
+          </span>
+        </div>
       </div>
     );
   }
@@ -629,6 +704,12 @@ export function App() {
                 <div
                   key={conv.id}
                   onClick={() => openConversation(conv.id)}
+                  onMouseEnter={() => {
+                    void prefetchConversation(conv.id);
+                  }}
+                  onFocus={() => {
+                    void prefetchConversation(conv.id);
+                  }}
                   className={`group cursor-pointer px-3.5 py-3 transition-colors ${
                     isActive
                       ? 'bg-emerald-50/90 dark:bg-[#2a3942] border-l-4 border-[#00A884]'
@@ -715,8 +796,8 @@ export function App() {
       <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
         {view === 'analytics' ? (
           <AnalyticsDashboard
-            data={analytics}
-            loading={analyticsLoading}
+            data={previewAnalyticsLoader ? null : analytics}
+            loading={previewAnalyticsLoader || analyticsLoading}
             daysFilter={daysFilter}
             onDaysChange={setDaysFilter}
             onRefresh={() => loadAnalytics(daysFilter)}
@@ -790,7 +871,7 @@ export function App() {
               </div>
             )}
             {errorBanner && (
-              <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 flex items-center justify-between gap-2">
+              <div className="animate-wa-fade bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
                   <span>{errorBanner}</span>
@@ -803,9 +884,9 @@ export function App() {
 
             {/* Drag-and-Drop Overlay */}
             {dragActive && (
-              <div className="absolute inset-0 z-20 flex items-center justify-center bg-emerald-900/40 backdrop-blur-[2px]">
-                <div className="rounded-2xl bg-white px-8 py-6 text-center shadow-xl border-2 border-dashed border-emerald-500">
-                  <FileUp className="mx-auto h-10 w-10 text-emerald-600 mb-2" />
+              <div className="animate-wa-fade absolute inset-0 z-20 flex items-center justify-center bg-emerald-900/40 backdrop-blur-[2px]">
+                <div className="animate-wa-msg rounded-2xl bg-white px-8 py-6 text-center shadow-xl border-2 border-dashed border-emerald-500">
+                  <FileUp className="animate-alumnx-float mx-auto h-10 w-10 text-emerald-600 mb-2" />
                   <div className="font-semibold text-slate-900">Drop your resume to analyze</div>
                   <div className="text-xs text-slate-500 mt-1">Supports PDF (.pdf), Word (.docx, .doc), and Text (.txt)</div>
                 </div>
@@ -816,9 +897,17 @@ export function App() {
             <div className="whatsapp-wallpaper flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-4 space-y-3">
               {messages.length === 0 ? (
                 <div className="max-w-2xl mx-auto my-6 space-y-4">
-                  <div className="rounded-2xl bg-white/95 dark:bg-[#202c33]/95 p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] text-center space-y-3">
+                  <div className="animate-wa-msg rounded-2xl bg-white/95 dark:bg-[#202c33]/95 p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] text-center space-y-3">
                     <div className="flex justify-center">
-                      <AssistantAvatar size="lg" />
+                      <div className="relative flex items-center justify-center">
+                        <span
+                          className="animate-alumnx-ring absolute inset-[-6px] rounded-full bg-[#00A884]/20 dark:bg-[#00A884]/25"
+                          aria-hidden="true"
+                        />
+                        <div className="animate-alumnx-float">
+                          <AssistantAvatar size="lg" />
+                        </div>
+                      </div>
                     </div>
                     <h2 className="text-base font-bold text-slate-900 dark:text-[#e9edef]">
                       Welcome to Alumnx AI Labs Assistant
@@ -832,7 +921,7 @@ export function App() {
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#00A884] px-4 py-2 text-xs font-semibold text-white hover:bg-[#008f70] transition-colors shadow-xs"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#00A884] px-4 py-2 text-xs font-semibold text-white hover:bg-[#008f70] active:scale-[0.98] transition-all shadow-xs"
                       >
                         <Paperclip className="h-3.5 w-3.5" /> Upload Resume (PDF / Word / TXT)
                       </button>
@@ -844,12 +933,13 @@ export function App() {
                       Try asking
                     </div>
                     <div className="flex flex-wrap justify-center gap-2">
-                      {SUGGESTED_PROMPTS.map((q) => (
+                      {SUGGESTED_PROMPTS.map((q, i) => (
                         <button
                           key={q}
                           type="button"
                           onClick={() => handleSendText(q)}
-                          className="rounded-full bg-white/90 dark:bg-[#202c33] hover:bg-white dark:hover:bg-[#2a3942] border border-slate-200 dark:border-[#2a3942] px-3.5 py-1.5 text-xs text-slate-700 dark:text-[#e9edef] shadow-2xs transition-colors"
+                          style={{ animationDelay: `${80 + i * 45}ms` }}
+                          className="animate-wa-fade rounded-full bg-white/90 dark:bg-[#202c33] hover:bg-white dark:hover:bg-[#2a3942] hover:-translate-y-0.5 active:scale-[0.98] border border-slate-200 dark:border-[#2a3942] px-3.5 py-1.5 text-xs text-slate-700 dark:text-[#e9edef] shadow-2xs transition-all"
                         >
                           {q}
                         </button>

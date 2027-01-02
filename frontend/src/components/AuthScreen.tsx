@@ -61,7 +61,13 @@ export const AuthScreen: React.FC<Props> = ({ darkMode, onToggleDarkMode, onAuth
 
       <div className="w-full max-w-md rounded-2xl bg-white/95 dark:bg-[#202c33]/95 shadow-xl border border-slate-200/80 dark:border-[#2a3942] overflow-hidden animate-wa-fade">
         <div className="bg-[#075E54] dark:bg-[#111b21] px-6 py-5 text-white flex items-center gap-3.5 border-b border-transparent dark:border-[#2a3942]">
-          <AssistantAvatar size="md" />
+          <div className="relative flex items-center justify-center shrink-0">
+            <span
+              className="animate-alumnx-ring absolute inset-[-5px] rounded-full bg-emerald-300/25"
+              aria-hidden="true"
+            />
+            <AssistantAvatar size="md" />
+          </div>
           <div>
             <h1 className="text-base font-bold leading-tight">Alumnx AI Labs</h1>
             <p className="text-xs text-emerald-100/90 dark:text-slate-300 mt-0.5">
@@ -131,7 +137,7 @@ export const AuthScreen: React.FC<Props> = ({ darkMode, onToggleDarkMode, onAuth
           </div>
 
           {error && (
-            <div className="rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs text-rose-800 dark:text-rose-200">
+            <div className="animate-wa-fade rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs text-rose-800 dark:text-rose-200">
               {error}
             </div>
           )}
