@@ -578,6 +578,18 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                     setSelectedSentiment((cur) => (cur === val ? null : val))
                   }
                 />
+
+                <div className="mt-auto pt-3 border-t border-slate-100 dark:border-[#2a3942] flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-slate-400">Active view</span>
+                  <span className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
+                    {sentimentView === 'combined'
+                      ? 'All'
+                      : sentimentView === 'human_provided'
+                        ? 'Human'
+                        : 'AI'}{' '}
+                    ({activeBucket.total})
+                  </span>
+                </div>
               </div>
 
               {/* Feedback Source Differentiation (clickable filter) */}
@@ -765,12 +777,13 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                     No token activity logged yet.
                   </p>
                 ) : (
-                  <div className="space-y-1 flex-1 flex flex-col justify-between">
-                    <svg
-                      viewBox={`0 0 ${trendChart.width} ${trendChart.height}`}
-                      className="w-full h-44 overflow-visible"
-                      onMouseLeave={() => setHoveredTrendIdx(null)}
-                    >
+                  <div className="flex-1 flex flex-col justify-between gap-2">
+                    <div className="flex-1 flex items-center">
+                      <svg
+                        viewBox={`0 0 ${trendChart.width} ${trendChart.height}`}
+                        className="w-full h-44 overflow-visible"
+                        onMouseLeave={() => setHoveredTrendIdx(null)}
+                      >
                       <defs>
                         <linearGradient id="waTrendGrad" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="0%" stopColor="#00A884" stopOpacity="0.24" />
@@ -846,9 +859,10 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                           </g>
                         );
                       })}
-                    </svg>
+                      </svg>
+                    </div>
                     {inspectedPoint && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-2.5 mt-1 border-t border-slate-100 dark:border-[#2a3942] tabular-nums">
+                      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-2.5 border-t border-slate-100 dark:border-[#2a3942] tabular-nums">
                         <span>
                           In: <strong className="font-mono text-slate-700 dark:text-slate-200">{inspectedPoint.input_tokens.toLocaleString()}</strong>
                           {' · '}Cached: <strong className="font-mono text-emerald-700 dark:text-emerald-400">{(inspectedPoint.cached_input_tokens ?? 0).toLocaleString()}</strong>
@@ -863,6 +877,14 @@ export const AnalyticsDashboard: React.FC<Props> = ({
 
               {(() => {
                 const totalStageCalls = data.stage_breakdown.reduce((acc, s) => acc + s.calls, 0);
+                const totalStageTokens = data.stage_breakdown.reduce(
+                  (acc, s) => acc + s.input_tokens + s.output_tokens,
+                  0,
+                );
+                const totalStageCost = data.stage_breakdown.reduce(
+                  (acc, s) => acc + s.estimated_cost_usd,
+                  0,
+                );
                 const maxStageTokens = Math.max(
                   1,
                   ...data.stage_breakdown.map((s) => s.input_tokens + s.output_tokens),
@@ -923,6 +945,15 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                         </table>
                       </div>
                     )}
+
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-2.5 border-t border-slate-100 dark:border-[#2a3942] tabular-nums">
+                      <span>
+                        Total: <strong className="font-mono text-slate-700 dark:text-slate-200">{totalStageTokens.toLocaleString()} tok</strong>
+                      </span>
+                      <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                        ${totalStageCost.toFixed(5)}
+                      </span>
+                    </div>
                   </div>
                 );
               })()}
