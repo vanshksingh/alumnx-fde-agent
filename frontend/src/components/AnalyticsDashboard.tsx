@@ -62,69 +62,104 @@ const DonutChart: React.FC<{
   const [hovered, setHovered] = useState<FeedbackValue | null>(null);
   const total = Math.max(1, bucket.total);
   const segments = [
-    { key: 'happy' as const, count: bucket.happy, color: '#22c55e' },
-    { key: 'neutral' as const, count: bucket.neutral, color: '#f59e0b' },
-    { key: 'not_happy' as const, count: bucket.not_happy, color: '#ef4444' },
+    { key: 'happy' as const, count: bucket.happy, color: '#10b981', barCls: 'bg-emerald-500' },
+    { key: 'neutral' as const, count: bucket.neutral, color: '#f59e0b', barCls: 'bg-amber-500' },
+    { key: 'not_happy' as const, count: bucket.not_happy, color: '#ef4444', barCls: 'bg-rose-500' },
   ];
 
   const activeKey = hovered || selectedSentiment;
   const activeCount = activeKey ? bucket[activeKey] : bucket.total;
-  const activeLabel = activeKey ? SENTIMENT_META[activeKey].label : 'Responses';
+  const activePct = bucket.total > 0 ? Math.round((activeCount / bucket.total) * 100) : 0;
+  const activeLabel = activeKey ? SENTIMENT_META[activeKey].label : 'Total';
 
   const radius = 44;
   const circumference = 2 * Math.PI * radius;
   let offsetAcc = 0;
 
   return (
-    <div
-      className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center gap-4"
-      onMouseLeave={() => setHovered(null)}
-    >
-      <div className="relative h-28 w-28 shrink-0">
-        <svg viewBox="0 0 112 112" className="h-full w-full -rotate-90">
-          <circle
-            cx="56"
-            cy="56"
-            r={radius}
-            fill="none"
-            className="stroke-slate-200 dark:stroke-[#2a3942]"
-            strokeWidth="14"
-            pointerEvents="none"
-          />
-          {bucket.total > 0 &&
-            segments.map((seg) => {
-              const frac = seg.count / total;
-              const dash = frac * circumference;
-              const isHighlighted = !activeKey || activeKey === seg.key;
-              const el = (
-                <circle
-                  key={seg.key}
-                  cx="56"
-                  cy="56"
-                  r={radius}
-                  fill="none"
-                  stroke={seg.color}
-                  strokeWidth="14"
-                  strokeDasharray={`${dash} ${circumference}`}
-                  strokeDashoffset={-offsetAcc}
-                  opacity={isHighlighted ? 1 : 0.28}
-                  pointerEvents="stroke"
-                  className="cursor-pointer transition-opacity duration-150"
-                  onMouseEnter={() => setHovered(seg.key)}
-                  onClick={() => onSelectSentiment(seg.key)}
-                />
-              );
-              offsetAcc += dash;
-              return el;
-            })}
-        </svg>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
-          <span className="text-lg font-bold leading-none text-slate-900 dark:text-[#e9edef] tabular-nums">{activeCount}</span>
-          <span className="mt-0.5 text-[9.5px] leading-tight text-slate-500 dark:text-slate-300 max-w-full truncate">{activeLabel}</span>
+    <div className="space-y-4" onMouseLeave={() => setHovered(null)}>
+      {/* Centered Donut */}
+      <div className="flex items-center justify-center pt-1">
+        <div className="relative h-32 w-32 shrink-0">
+          <svg viewBox="0 0 112 112" className="h-full w-full -rotate-90">
+            <circle
+              cx="56"
+              cy="56"
+              r={radius}
+              fill="none"
+              className="stroke-slate-100 dark:stroke-[#111b21]"
+              strokeWidth="12"
+              pointerEvents="none"
+            />
+            {bucket.total > 0 &&
+              segments.map((seg) => {
+                const frac = seg.count / total;
+                const dash = frac * circumference;
+                const isHighlighted = !activeKey || activeKey === seg.key;
+                const isActive = activeKey === seg.key;
+                const el = (
+                  <circle
+                    key={seg.key}
+                    cx="56"
+                    cy="56"
+                    r={radius}
+                    fill="none"
+                    stroke={seg.color}
+                    strokeWidth={isActive ? 14 : 12}
+                    strokeDasharray={`${dash} ${circumference}`}
+                    strokeDashoffset={-offsetAcc}
+                    opacity={isHighlighted ? 1 : 0.25}
+                    pointerEvents="stroke"
+                    className="cursor-pointer transition-all duration-200"
+                    onMouseEnter={() => setHovered(seg.key)}
+                    onClick={() => onSelectSentiment(seg.key)}
+                  />
+                );
+                offsetAcc += dash;
+                return el;
+              })}
+          </svg>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-5 text-center">
+            <span className="text-xl font-bold leading-none text-slate-900 dark:text-[#e9edef] tabular-nums">
+              {activeKey ? `${activePct}%` : activeCount}
+            </span>
+            <span className="mt-1 text-[10px] font-medium leading-tight uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {activeLabel}
+            </span>
+            {activeKey && (
+              <span className="mt-0.5 text-[10px] leading-none text-slate-400 dark:text-slate-500 tabular-nums">
+                {activeCount} of {bucket.total}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
-      <div className="space-y-1 w-full min-w-0 sm:flex-1 lg:flex-initial xl:flex-1">
+      {/* Proportional stacked bar */}
+      <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[#111b21] gap-px">
+        {bucket.total > 0 &&
+          segments.map((seg) => {
+            if (seg.count <= 0) return null;
+            const pct = (seg.count / bucket.total) * 100;
+            const dimmed = activeKey && activeKey !== seg.key;
+            return (
+              <button
+                key={seg.key}
+                type="button"
+                aria-label={`${SENTIMENT_META[seg.key].label}: ${Math.round(pct)}%`}
+                onMouseEnter={() => setHovered(seg.key)}
+                onClick={() => onSelectSentiment(seg.key)}
+                style={{ width: `${pct}%` }}
+                className={`h-full ${seg.barCls} transition-opacity duration-200 ${
+                  dimmed ? 'opacity-25' : 'opacity-100'
+                }`}
+              />
+            );
+          })}
+      </div>
+
+      {/* Clickable full-width legend rows */}
+      <div className="space-y-1.5">
         {segments.map((seg) => {
           const pct = bucket.total > 0 ? Math.round((seg.count / bucket.total) * 100) : 0;
           const isSelected = selectedSentiment === seg.key;
@@ -135,9 +170,9 @@ const DonutChart: React.FC<{
               type="button"
               onMouseEnter={() => setHovered(seg.key)}
               onClick={() => onSelectSentiment(seg.key)}
-              className={`w-full min-w-0 flex items-center justify-between gap-2 text-xs rounded-lg px-2 py-1.5 transition-colors ${
+              className={`w-full min-w-0 flex items-center justify-between gap-2 text-xs rounded-lg px-2.5 py-1.5 transition-all ${
                 isSelected
-                  ? 'bg-slate-100 dark:bg-[#2a3942] ring-1 ring-emerald-500/40'
+                  ? 'bg-emerald-50/80 dark:bg-[#2a3942] ring-1 ring-emerald-500/40'
                   : isHovered
                     ? 'bg-slate-50 dark:bg-[#111b21]/80'
                     : 'hover:bg-slate-50 dark:hover:bg-[#111b21]/60'
@@ -146,11 +181,14 @@ const DonutChart: React.FC<{
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: seg.color }} />
-                <span className="text-slate-700 dark:text-slate-200 whitespace-nowrap truncate">{SENTIMENT_META[seg.key].label}</span>
+                <span className="font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                  {SENTIMENT_META[seg.key].label}
+                </span>
               </div>
-              <span className="shrink-0 whitespace-nowrap tabular-nums font-semibold text-slate-900 dark:text-[#e9edef]">
-                {pct}% <span className="font-normal text-slate-400">({seg.count})</span>
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0 tabular-nums whitespace-nowrap">
+                <span className="font-semibold text-slate-900 dark:text-[#e9edef]">{pct}%</span>
+                <span className="text-[11px] text-slate-400">({seg.count})</span>
+              </div>
             </button>
           );
         })}
@@ -360,37 +398,37 @@ export const AnalyticsDashboard: React.FC<Props> = ({
             {/* KPI Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-emerald-300/70 dark:hover:border-emerald-700/60 hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center gap-3.5" style={{ animationDelay: '0ms' }}>
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#075E54] dark:text-emerald-300">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#075E54] dark:text-emerald-300">
                   <Users className="h-5 w-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="text-xs text-slate-500 dark:text-slate-400">Total Conversations</div>
-                  <div className="text-2xl font-bold text-slate-900 dark:text-[#e9edef]">{data.kpis.total_conversations}</div>
-                  <div className="text-[11px] text-slate-400">{data.kpis.resumes_analyzed} resumes analyzed</div>
+                  <div className="text-2xl font-bold text-slate-900 dark:text-[#e9edef] tabular-nums">{data.kpis.total_conversations}</div>
+                  <div className="text-[11px] text-slate-400 tabular-nums">{data.kpis.resumes_analyzed} resumes analyzed</div>
                 </div>
               </div>
 
               <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-sky-300/70 dark:hover:border-sky-700/60 hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center gap-3.5" style={{ animationDelay: '50ms' }}>
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-300">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-300">
                   <MessageSquare className="h-5 w-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="text-xs text-slate-500 dark:text-slate-400">Total Queries</div>
-                  <div className="text-2xl font-bold text-slate-900 dark:text-[#e9edef]">{data.kpis.total_queries}</div>
-                  <div className="text-[11px] text-slate-400">{data.kpis.total_responses} assistant responses</div>
+                  <div className="text-2xl font-bold text-slate-900 dark:text-[#e9edef] tabular-nums">{data.kpis.total_queries}</div>
+                  <div className="text-[11px] text-slate-400 tabular-nums">{data.kpis.total_responses} assistant responses</div>
                 </div>
               </div>
 
               <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-teal-300/70 dark:hover:border-teal-700/60 hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center gap-3.5" style={{ animationDelay: '100ms' }}>
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">
                   <Cpu className="h-5 w-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="text-xs text-slate-500 dark:text-slate-400">Total Tokens</div>
-                  <div className="text-2xl font-bold text-slate-900 dark:text-[#e9edef]">
+                  <div className="text-2xl font-bold text-slate-900 dark:text-[#e9edef] tabular-nums">
                     {data.kpis.total_tokens.toLocaleString()}
                   </div>
-                  <div className="text-[11px] text-slate-400">
+                  <div className="text-[11px] text-slate-400 tabular-nums">
                     {data.kpis.total_input_tokens.toLocaleString()} in / {data.kpis.total_output_tokens.toLocaleString()} out
                     {(data.kpis.cache_hit_pct ?? 0) > 0 && ` · ${data.kpis.cache_hit_pct}% cached`}
                     {(data.kpis.deleted_chat_tokens ?? 0) > 0 &&
@@ -400,17 +438,17 @@ export const AnalyticsDashboard: React.FC<Props> = ({
               </div>
 
               <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-emerald-300/70 dark:hover:border-emerald-700/60 hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center gap-3.5" style={{ animationDelay: '150ms' }}>
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300">
                   <Coins className="h-5 w-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="text-xs text-slate-500 dark:text-slate-400">
                     {(data.kpis.actual_cost_usd ?? 0) > 0 ? 'Estimated Spend (USD)' : 'API-Equiv Cost (Local)'}
                   </div>
-                  <div className="text-2xl font-bold text-slate-900 dark:text-[#e9edef]">
+                  <div className="text-2xl font-bold text-slate-900 dark:text-[#e9edef] tabular-nums">
                     ${data.kpis.estimated_cost_usd.toFixed(4)}
                   </div>
-                  <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                  <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
                     {(data.kpis.actual_cost_usd ?? 0) > 0
                       ? `Billed est: $${(data.kpis.actual_cost_usd ?? 0).toFixed(4)} · ${data.kpis.mcp_calls ?? 0} MCP calls`
                       : `Local actual spend: $0.00 · ${data.kpis.mcp_calls ?? 0} MCP calls`}
@@ -420,74 +458,119 @@ export const AnalyticsDashboard: React.FC<Props> = ({
             </div>
 
             {/* Middle 3 Interactive Cards */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
               {/* Question Types (clickable cross-filter) */}
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-3">
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Question Types</h2>
-                {data.kpis.total_queries === 0 ? (
-                  <p className="text-xs text-slate-400 py-8 text-center">No user queries recorded yet.</p>
-                ) : (
-                  <div className="space-y-1.5">
-                    {data.question_types.map((qt) => {
-                      const active = selectedCategory === qt.category;
-                      return (
-                        <button
-                          key={qt.category}
-                          type="button"
-                          onClick={() => setSelectedCategory(active ? null : qt.category)}
-                          className={`w-full text-left space-y-1 rounded-lg px-2 py-1.5 transition-all ${
-                            active
-                              ? 'bg-emerald-50/90 dark:bg-[#2a3942] ring-1 ring-emerald-500/40'
-                              : 'hover:bg-slate-50 dark:hover:bg-[#111b21]/60'
-                          }`}
-                          title={`Click to filter by ${qt.category}`}
-                        >
-                          <div className="flex justify-between text-xs">
-                            <span className="text-slate-700 dark:text-slate-300 font-medium">{qt.category}</span>
-                            <span className="text-slate-600 dark:text-slate-300 font-semibold">
-                              {qt.percentage}% <span className="font-normal text-slate-400">({qt.count})</span>
-                            </span>
-                          </div>
-                          <div className="h-2 rounded-full bg-slate-100 dark:bg-[#111b21] overflow-hidden">
-                            <div
-                              className="animate-alumnx-bar h-full rounded-full bg-[#00A884] transition-all duration-300"
-                              style={{ width: `${qt.percentage}%` }}
-                            />
-                          </div>
-                        </button>
-                      );
-                    })}
+              {(() => {
+                const topCategory = data.question_types.reduce<{ category: string; count: number; percentage: number } | null>(
+                  (best, cur) => (!best || cur.count > best.count ? cur : best),
+                  null,
+                );
+                return (
+                  <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] flex flex-col gap-3.5" style={{ animationDelay: '180ms' }}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Question Types</h2>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Click a category to filter
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-slate-100 dark:bg-[#111b21] border border-slate-200/80 dark:border-[#2a3942] px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
+                        {data.kpis.total_queries} queries
+                      </span>
+                    </div>
+
+                    {data.kpis.total_queries === 0 ? (
+                      <p className="text-xs text-slate-400 py-10 text-center flex-1 flex items-center justify-center">
+                        No user queries recorded yet.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 flex-1">
+                        {data.question_types.map((qt) => {
+                          const active = selectedCategory === qt.category;
+                          return (
+                            <button
+                              key={qt.category}
+                              type="button"
+                              onClick={() => setSelectedCategory(active ? null : qt.category)}
+                              className={`w-full min-w-0 text-left space-y-1.5 rounded-xl px-2.5 py-2 transition-all ${
+                                active
+                                  ? 'bg-emerald-50/90 dark:bg-[#2a3942] ring-1 ring-emerald-500/40'
+                                  : 'hover:bg-slate-50 dark:hover:bg-[#111b21]/60'
+                              }`}
+                              title={`Click to filter by ${qt.category}`}
+                            >
+                              <div className="flex items-center justify-between gap-2 text-xs">
+                                <span className="text-slate-700 dark:text-slate-200 font-medium truncate">
+                                  {qt.category}
+                                </span>
+                                <span className="shrink-0 whitespace-nowrap tabular-nums">
+                                  <span className="font-semibold text-slate-900 dark:text-[#e9edef]">{qt.percentage}%</span>{' '}
+                                  <span className="text-[11px] text-slate-400">({qt.count})</span>
+                                </span>
+                              </div>
+                              <div className="h-2 rounded-full bg-slate-100 dark:bg-[#111b21] overflow-hidden">
+                                <div
+                                  className="animate-alumnx-bar h-full rounded-full bg-[#00A884] transition-all duration-300"
+                                  style={{ width: `${qt.percentage}%` }}
+                                />
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="mt-auto pt-3 border-t border-slate-100 dark:border-[#2a3942] flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-400">Top category</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                        {topCategory && topCategory.count > 0
+                          ? `${topCategory.category} (${topCategory.percentage}%)`
+                          : '—'}
+                      </span>
+                    </div>
                   </div>
-                )}
-              </div>
+                );
+              })()}
 
               {/* Sentiment Distribution (interactive donut + legend filter) */}
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Sentiment Distribution</h2>
-                  <div className="inline-flex shrink-0 rounded-lg bg-slate-100 dark:bg-[#111b21] p-0.5 text-[11px]">
-                    {(
-                      [
-                        { id: 'combined', label: 'All' },
-                        { id: 'human_provided', label: 'Human' },
-                        { id: 'ai_evaluated', label: 'AI' },
-                      ] as const
-                    ).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setSentimentView(tab.id)}
-                        className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
-                          sentimentView === tab.id
-                            ? 'bg-white dark:bg-[#2a3942] text-slate-900 dark:text-white shadow-xs'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
+              <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] flex flex-col gap-3.5" style={{ animationDelay: '220ms' }}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Sentiment Distribution</h2>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Hover or click a segment to filter
+                    </p>
                   </div>
+                  <span className="shrink-0 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/70 dark:border-emerald-800/60 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums whitespace-nowrap">
+                    {activeBucket.total > 0
+                      ? `${Math.round((activeBucket.happy / activeBucket.total) * 100)}% Happy`
+                      : 'No data'}
+                  </span>
                 </div>
+
+                <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 dark:bg-[#111b21] p-1 text-[11px]">
+                  {(
+                    [
+                      { id: 'combined', label: 'All' },
+                      { id: 'human_provided', label: 'Human' },
+                      { id: 'ai_evaluated', label: 'AI' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setSentimentView(tab.id)}
+                      className={`rounded-lg py-1 font-medium transition-all ${
+                        sentimentView === tab.id
+                          ? 'bg-white dark:bg-[#2a3942] text-slate-900 dark:text-white shadow-xs'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
                 <DonutChart
                   bucket={activeBucket}
                   selectedSentiment={selectedSentiment}
@@ -498,75 +581,175 @@ export const AnalyticsDashboard: React.FC<Props> = ({
               </div>
 
               {/* Feedback Source Differentiation (clickable filter) */}
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-4">
-                <div>
-                  <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Feedback Source</h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Click either bar to isolate Human Provided vs AI-Evaluated rows
-                  </p>
-                </div>
-
-                <div className="space-y-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSelectedSource((cur) => (cur === 'Human Provided' ? null : 'Human Provided'))
-                    }
-                    className={`w-full text-left space-y-1.5 rounded-xl p-2 transition-all ${
-                      selectedSource === 'Human Provided'
-                        ? 'bg-emerald-50/90 dark:bg-[#2a3942] ring-1 ring-emerald-500/40'
-                        : 'hover:bg-slate-50 dark:hover:bg-[#111b21]/60'
-                    }`}
-                  >
-                    <div className="flex justify-between text-xs">
-                      <span className="font-medium text-emerald-800 dark:text-emerald-300">Human Provided</span>
-                      <span className="font-bold text-slate-900 dark:text-[#e9edef]">
-                        {data.feedback_source.human_pct}% ({data.feedback_source.human_provided})
+              {(() => {
+                const totalRated = data.feedback_source.human_provided + data.feedback_source.ai_evaluated;
+                const humanBucket = data.sentiment_distribution.human_provided;
+                const aiBucket = data.sentiment_distribution.ai_evaluated;
+                const humanHappyPct = humanBucket.total > 0 ? Math.round((humanBucket.happy / humanBucket.total) * 100) : null;
+                const aiHappyPct = aiBucket.total > 0 ? Math.round((aiBucket.happy / aiBucket.total) * 100) : null;
+                return (
+                  <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] flex flex-col gap-3.5" style={{ animationDelay: '260ms' }}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Feedback Source</h2>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Click to isolate Human vs AI rows
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-slate-100 dark:bg-[#111b21] border border-slate-200/80 dark:border-[#2a3942] px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
+                        {totalRated} rated
                       </span>
                     </div>
-                    <div className="h-3 rounded-full bg-slate-100 dark:bg-[#111b21] overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-[#00A884] transition-all duration-300"
-                        style={{ width: `${data.feedback_source.human_pct}%` }}
-                      />
-                    </div>
-                  </button>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSelectedSource((cur) => (cur === 'AI Evaluated' ? null : 'AI Evaluated'))
-                    }
-                    className={`w-full text-left space-y-1.5 rounded-xl p-2 transition-all ${
-                      selectedSource === 'AI Evaluated'
-                        ? 'bg-sky-50/90 dark:bg-[#2a3942] ring-1 ring-sky-500/40'
-                        : 'hover:bg-slate-50 dark:hover:bg-[#111b21]/60'
-                    }`}
-                  >
-                    <div className="flex justify-between text-xs">
-                      <span className="font-medium text-sky-700 dark:text-sky-300">AI Evaluated</span>
-                      <span className="font-bold text-slate-900 dark:text-[#e9edef]">
-                        {data.feedback_source.ai_pct}% ({data.feedback_source.ai_evaluated})
+                    {/* Proportional split bar */}
+                    <div className="space-y-1.5">
+                      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[#111b21] gap-px">
+                        {totalRated > 0 && (
+                          <>
+                            {data.feedback_source.human_pct > 0 && (
+                              <div
+                                className={`h-full bg-[#00A884] transition-opacity duration-200 ${
+                                  selectedSource === 'AI Evaluated' ? 'opacity-25' : 'opacity-100'
+                                }`}
+                                style={{ width: `${data.feedback_source.human_pct}%` }}
+                              />
+                            )}
+                            {data.feedback_source.ai_pct > 0 && (
+                              <div
+                                className={`h-full bg-sky-500 transition-opacity duration-200 ${
+                                  selectedSource === 'Human Provided' ? 'opacity-25' : 'opacity-100'
+                                }`}
+                                style={{ width: `${data.feedback_source.ai_pct}%` }}
+                              />
+                            )}
+                          </>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] font-medium tabular-nums text-slate-400">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#00A884]" />
+                          Human {data.feedback_source.human_pct}%
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                          AI {data.feedback_source.ai_pct}%
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5 flex-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedSource((cur) => (cur === 'Human Provided' ? null : 'Human Provided'))
+                        }
+                        className={`w-full text-left rounded-xl p-3 border transition-all space-y-2 ${
+                          selectedSource === 'Human Provided'
+                            ? 'bg-emerald-50/90 dark:bg-[#2a3942] border-emerald-400/70 ring-1 ring-emerald-500/30'
+                            : 'bg-slate-50/70 dark:bg-[#111b21]/50 border-slate-200/70 dark:border-[#2a3942] hover:border-emerald-300/70 dark:hover:border-emerald-700/60'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                            <span className="h-2.5 w-2.5 rounded-full bg-[#00A884] shrink-0" />
+                            Human Provided
+                          </span>
+                          <span className="shrink-0 whitespace-nowrap tabular-nums text-xs">
+                            <span className="font-bold text-slate-900 dark:text-[#e9edef]">
+                              {data.feedback_source.human_pct}%
+                            </span>{' '}
+                            <span className="text-[11px] text-slate-400">
+                              ({data.feedback_source.human_provided})
+                            </span>
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-white dark:bg-[#111b21] overflow-hidden">
+                          <div
+                            className="animate-alumnx-bar h-full rounded-full bg-[#00A884] transition-all duration-300"
+                            style={{ width: `${data.feedback_source.human_pct}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          <span>
+                            {humanBucket.happy} Happy · {humanBucket.neutral} Neutral · {humanBucket.not_happy} Not Happy
+                          </span>
+                          {humanHappyPct !== null && (
+                            <span className="shrink-0 font-semibold text-emerald-700 dark:text-emerald-400">
+                              {humanHappyPct}% pos
+                            </span>
+                          )}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedSource((cur) => (cur === 'AI Evaluated' ? null : 'AI Evaluated'))
+                        }
+                        className={`w-full text-left rounded-xl p-3 border transition-all space-y-2 ${
+                          selectedSource === 'AI Evaluated'
+                            ? 'bg-sky-50/90 dark:bg-[#2a3942] border-sky-400/70 ring-1 ring-sky-500/30'
+                            : 'bg-slate-50/70 dark:bg-[#111b21]/50 border-slate-200/70 dark:border-[#2a3942] hover:border-sky-300/70 dark:hover:border-sky-700/60'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2 text-xs font-semibold text-sky-700 dark:text-sky-300">
+                            <span className="h-2.5 w-2.5 rounded-full bg-sky-500 shrink-0" />
+                            AI Evaluated
+                          </span>
+                          <span className="shrink-0 whitespace-nowrap tabular-nums text-xs">
+                            <span className="font-bold text-slate-900 dark:text-[#e9edef]">
+                              {data.feedback_source.ai_pct}%
+                            </span>{' '}
+                            <span className="text-[11px] text-slate-400">
+                              ({data.feedback_source.ai_evaluated})
+                            </span>
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-white dark:bg-[#111b21] overflow-hidden">
+                          <div
+                            className="animate-alumnx-bar h-full rounded-full bg-sky-500 transition-all duration-300"
+                            style={{ width: `${data.feedback_source.ai_pct}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          <span>
+                            {aiBucket.happy} Happy · {aiBucket.neutral} Neutral · {aiBucket.not_happy} Not Happy
+                          </span>
+                          {aiHappyPct !== null && (
+                            <span className="shrink-0 font-semibold text-sky-700 dark:text-sky-400">
+                              {aiHappyPct}% pos
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    </div>
+
+                    <div className="mt-auto pt-3 border-t border-slate-100 dark:border-[#2a3942] flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-400">Direct human coverage</span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
+                        {totalRated > 0
+                          ? `${data.feedback_source.human_provided} of ${totalRated} (${data.feedback_source.human_pct}%)`
+                          : '—'}
                       </span>
                     </div>
-                    <div className="h-3 rounded-full bg-slate-100 dark:bg-[#111b21] overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-sky-500 transition-all duration-300"
-                        style={{ width: `${data.feedback_source.ai_pct}%` }}
-                      />
-                    </div>
-                  </button>
-                </div>
-              </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Interactive Token Trend & Stage Breakdown */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Token Usage &amp; Cost Trend</h2>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+              <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] flex flex-col gap-3.5" style={{ animationDelay: '300ms' }}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Token Usage &amp; Cost Trend</h2>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Daily token volume and estimated spend
+                    </p>
+                  </div>
                   {inspectedPoint && (
-                    <div className="flex items-center gap-2 rounded-lg bg-emerald-50 dark:bg-[#111b21] border border-emerald-200/70 dark:border-[#2a3942] px-2.5 py-1 text-[11px] font-mono">
+                    <div className="flex items-center gap-2 rounded-full bg-emerald-50 dark:bg-[#111b21] border border-emerald-200/70 dark:border-[#2a3942] px-2.5 py-0.5 text-[10.5px] font-mono tabular-nums">
                       <span className="font-sans font-semibold text-slate-700 dark:text-slate-200">{inspectedPoint.date}</span>
                       <span className="text-slate-500 dark:text-slate-400">
                         {inspectedPoint.total_tokens.toLocaleString()} tok
@@ -578,12 +761,14 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                   )}
                 </div>
                 {!trendChart ? (
-                  <p className="text-xs text-slate-400 py-10 text-center">No token activity logged yet.</p>
+                  <p className="text-xs text-slate-400 py-10 text-center flex-1 flex items-center justify-center">
+                    No token activity logged yet.
+                  </p>
                 ) : (
-                  <div className="space-y-1">
+                  <div className="space-y-1 flex-1 flex flex-col justify-between">
                     <svg
                       viewBox={`0 0 ${trendChart.width} ${trendChart.height}`}
-                      className="w-full h-40 overflow-visible"
+                      className="w-full h-44 overflow-visible"
                       onMouseLeave={() => setHoveredTrendIdx(null)}
                     >
                       <defs>
@@ -663,64 +848,107 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                       })}
                     </svg>
                     {inspectedPoint && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-2.5 mt-1 border-t border-slate-100 dark:border-[#2a3942] tabular-nums">
                         <span>
                           In: <strong className="font-mono text-slate-700 dark:text-slate-200">{inspectedPoint.input_tokens.toLocaleString()}</strong>
                           {' · '}Cached: <strong className="font-mono text-emerald-700 dark:text-emerald-400">{(inspectedPoint.cached_input_tokens ?? 0).toLocaleString()}</strong>
                           {' · '}Out: <strong className="font-mono text-slate-700 dark:text-slate-200">{inspectedPoint.output_tokens.toLocaleString()}</strong>
                         </span>
-                        <span className="text-[10px] text-slate-400">Hover or tap any day to inspect</span>
+                        <span className="text-[10px] text-slate-400">Hover or tap any day</span>
                       </div>
                     )}
                   </div>
                 )}
               </div>
 
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-3">
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Stage-wise Token Consumption</h2>
-                {data.stage_breakdown.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-10 text-center">No stages logged yet.</p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-b border-slate-200 dark:border-[#2a3942] text-slate-500 dark:text-slate-400">
-                        <tr>
-                          <th className="py-1.5 pr-2 font-medium">Stage</th>
-                          <th className="py-1.5 px-1.5 font-medium text-right">Calls</th>
-                          <th className="py-1.5 px-1.5 font-medium text-right">In / Out</th>
-                          <th className="py-1.5 pl-1.5 font-medium text-right">Cost</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-[#2a3942]">
-                        {data.stage_breakdown.map((st) => (
-                          <tr key={st.stage} className="hover:bg-slate-50/70 dark:hover:bg-[#111b21]/50 transition-colors">
-                            <td className="py-2 font-medium text-slate-800 dark:text-[#e9edef]">
-                              {STAGE_LABELS[st.stage] ?? st.stage}
-                            </td>
-                            <td className="py-2 text-right text-slate-600 dark:text-slate-300">{st.calls}</td>
-                            <td className="py-2 text-right font-mono text-slate-700 dark:text-slate-300">
-                              {st.input_tokens.toLocaleString()} / {st.output_tokens.toLocaleString()}
-                            </td>
-                            <td className="py-2 text-right font-mono text-emerald-700 dark:text-emerald-400">
-                              ${st.estimated_cost_usd.toFixed(5)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+              {(() => {
+                const totalStageCalls = data.stage_breakdown.reduce((acc, s) => acc + s.calls, 0);
+                const maxStageTokens = Math.max(
+                  1,
+                  ...data.stage_breakdown.map((s) => s.input_tokens + s.output_tokens),
+                );
+                return (
+                  <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] flex flex-col gap-3.5" style={{ animationDelay: '340ms' }}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Stage-wise Token Consumption</h2>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Breakdown of LLM and tool calls per pipeline stage
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-slate-100 dark:bg-[#111b21] border border-slate-200/80 dark:border-[#2a3942] px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
+                        {totalStageCalls} calls
+                      </span>
+                    </div>
+                    {data.stage_breakdown.length === 0 ? (
+                      <p className="text-xs text-slate-400 py-10 text-center flex-1 flex items-center justify-center">
+                        No stages logged yet.
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto flex-1">
+                        <table className="w-full text-left text-xs">
+                          <thead className="border-b border-slate-200 dark:border-[#2a3942] text-slate-500 dark:text-slate-400">
+                            <tr>
+                              <th className="py-1.5 pr-2 font-medium">Stage</th>
+                              <th className="py-1.5 px-1.5 font-medium text-right">Calls</th>
+                              <th className="py-1.5 px-1.5 font-medium text-right">In / Out</th>
+                              <th className="py-1.5 pl-1.5 font-medium text-right">Cost</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-[#2a3942]">
+                            {data.stage_breakdown.map((st) => {
+                              const sharePct = Math.round(((st.input_tokens + st.output_tokens) / maxStageTokens) * 100);
+                              return (
+                                <tr key={st.stage} className="hover:bg-slate-50/70 dark:hover:bg-[#111b21]/50 transition-colors">
+                                  <td className="py-2 pr-2 font-medium text-slate-800 dark:text-[#e9edef]">
+                                    <div>{STAGE_LABELS[st.stage] ?? st.stage}</div>
+                                    <div className="mt-1 h-1 w-full max-w-[140px] rounded-full bg-slate-100 dark:bg-[#111b21] overflow-hidden">
+                                      <div
+                                        className="animate-alumnx-bar h-full rounded-full bg-[#00A884]/80"
+                                        style={{ width: `${sharePct}%` }}
+                                      />
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{st.calls}</td>
+                                  <td className="py-2 px-1.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                    {st.input_tokens.toLocaleString()} / {st.output_tokens.toLocaleString()}
+                                  </td>
+                                  <td className="py-2 pl-1.5 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                                    ${st.estimated_cost_usd.toFixed(5)}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                );
+              })()}
             </div>
 
             {/* Provider / Model & Cache Economics */}
             {data.provider_breakdown && data.provider_breakdown.length > 0 && (
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Provider, Model &amp; Cache Breakdown</h2>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    Cached: {(data.kpis.total_cached_input_tokens ?? 0).toLocaleString()} · Writes: {(data.kpis.total_cache_write_tokens ?? 0).toLocaleString()} · Avg latency: {data.kpis.avg_latency_ms ?? 0} ms
-                  </span>
+              <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-3.5" style={{ animationDelay: '380ms' }}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Provider, Model &amp; Cache Breakdown</h2>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Prompt caching efficiency and spend by model
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] tabular-nums">
+                    <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/70 dark:border-emerald-800/60 px-2 py-0.5 font-medium text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                      Cached: {(data.kpis.total_cached_input_tokens ?? 0).toLocaleString()}
+                    </span>
+                    <span className="rounded-full bg-slate-100 dark:bg-[#111b21] border border-slate-200/80 dark:border-[#2a3942] px-2 py-0.5 font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                      Writes: {(data.kpis.total_cache_write_tokens ?? 0).toLocaleString()}
+                    </span>
+                    <span className="rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200/70 dark:border-sky-800/60 px-2 py-0.5 font-medium text-sky-700 dark:text-sky-300 whitespace-nowrap">
+                      Avg latency: {data.kpis.avg_latency_ms ?? 0} ms
+                    </span>
+                  </div>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[640px] text-left text-xs">
@@ -745,13 +973,13 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                             </span>
                             {p.model}
                           </td>
-                          <td className="py-2 text-right text-slate-600 dark:text-slate-300">{p.calls}</td>
-                          <td className="py-2 text-right font-mono text-slate-700 dark:text-slate-300">{p.input_tokens.toLocaleString()}</td>
-                          <td className="py-2 text-right font-mono text-emerald-700 dark:text-emerald-400">{p.cached_input_tokens.toLocaleString()}</td>
-                          <td className="py-2 text-right font-mono text-slate-600 dark:text-slate-400">{p.cache_write_tokens.toLocaleString()}</td>
-                          <td className="py-2 text-right font-mono text-slate-700 dark:text-slate-300">{p.output_tokens.toLocaleString()}</td>
-                          <td className="py-2 text-right font-semibold text-emerald-700 dark:text-emerald-400">{p.cache_hit_pct}%</td>
-                          <td className="py-2 text-right font-mono text-emerald-700 dark:text-emerald-400">${p.estimated_cost_usd.toFixed(5)}</td>
+                          <td className="py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">{p.calls}</td>
+                          <td className="py-2 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">{p.input_tokens.toLocaleString()}</td>
+                          <td className="py-2 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">{p.cached_input_tokens.toLocaleString()}</td>
+                          <td className="py-2 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400">{p.cache_write_tokens.toLocaleString()}</td>
+                          <td className="py-2 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">{p.output_tokens.toLocaleString()}</td>
+                          <td className="py-2 text-right font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{p.cache_hit_pct}%</td>
+                          <td className="py-2 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">${p.estimated_cost_usd.toFixed(5)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -761,55 +989,57 @@ export const AnalyticsDashboard: React.FC<Props> = ({
             )}
 
             {/* Recent Conversations Table (cross-filtered) */}
-            <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">
-                    Recent Conversations
-                    {hasActiveFilters && (
-                      <span className="ml-1.5 text-xs font-normal text-slate-400">
-                        ({filteredConversations.length} matching)
-                      </span>
+            <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-3.5" style={{ animationDelay: '420ms' }}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">
+                      Recent Conversations
+                    </h2>
+                    {selectedCategory && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCategory(null)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${getCategoryBadgeClass(selectedCategory)}`}
+                      >
+                        {selectedCategory} <X className="h-2.5 w-2.5" />
+                      </button>
                     )}
-                  </h2>
-                  {selectedCategory && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCategory(null)}
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${getCategoryBadgeClass(selectedCategory)}`}
-                    >
-                      {selectedCategory} <X className="h-2.5 w-2.5" />
-                    </button>
-                  )}
-                  {selectedSentiment && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedSentiment(null)}
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${SENTIMENT_META[selectedSentiment].bg}`}
-                    >
-                      {SENTIMENT_META[selectedSentiment].label} <X className="h-2.5 w-2.5" />
-                    </button>
-                  )}
-                  {selectedSource && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedSource(null)}
-                      className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-[#111b21] border border-slate-200 dark:border-[#2a3942] px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200"
-                    >
-                      {selectedSource} <X className="h-2.5 w-2.5" />
-                    </button>
-                  )}
-                  {hasActiveFilters && (
-                    <button
-                      type="button"
-                      onClick={clearFilters}
-                      className="text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:underline"
-                    >
-                      Clear all
-                    </button>
-                  )}
+                    {selectedSentiment && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSentiment(null)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${SENTIMENT_META[selectedSentiment].bg}`}
+                      >
+                        {SENTIMENT_META[selectedSentiment].label} <X className="h-2.5 w-2.5" />
+                      </button>
+                    )}
+                    {selectedSource && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSource(null)}
+                        className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-[#111b21] border border-slate-200 dark:border-[#2a3942] px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200"
+                      >
+                        {selectedSource} <X className="h-2.5 w-2.5" />
+                      </button>
+                    )}
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={clearFilters}
+                        className="text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:underline"
+                      >
+                        Clear all
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Click any row to open conversation
+                  </p>
                 </div>
-                <span className="text-xs text-slate-400">Click any row to open conversation</span>
+                <span className="shrink-0 rounded-full bg-slate-100 dark:bg-[#111b21] border border-slate-200/80 dark:border-[#2a3942] px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
+                  {filteredConversations.length} {hasActiveFilters ? 'matching' : 'shown'}
+                </span>
               </div>
 
               {filteredConversations.length === 0 ? (
