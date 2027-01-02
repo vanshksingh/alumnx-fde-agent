@@ -77,7 +77,7 @@ const DonutChart: React.FC<{
 
   return (
     <div
-      className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5"
+      className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center gap-4"
       onMouseLeave={() => setHovered(null)}
     >
       <div className="relative h-28 w-28 shrink-0">
@@ -118,13 +118,13 @@ const DonutChart: React.FC<{
               return el;
             })}
         </svg>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-lg font-bold text-slate-900 dark:text-[#e9edef] tabular-nums">{activeCount}</span>
-          <span className="text-[10px] text-slate-500 dark:text-slate-300">{activeLabel}</span>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
+          <span className="text-lg font-bold leading-none text-slate-900 dark:text-[#e9edef] tabular-nums">{activeCount}</span>
+          <span className="mt-0.5 text-[9.5px] leading-tight text-slate-500 dark:text-slate-300 max-w-full truncate">{activeLabel}</span>
         </div>
       </div>
 
-      <div className="space-y-1 w-full sm:flex-1">
+      <div className="space-y-1 w-full min-w-0 sm:flex-1 lg:flex-initial xl:flex-1">
         {segments.map((seg) => {
           const pct = bucket.total > 0 ? Math.round((seg.count / bucket.total) * 100) : 0;
           const isSelected = selectedSentiment === seg.key;
@@ -135,7 +135,7 @@ const DonutChart: React.FC<{
               type="button"
               onMouseEnter={() => setHovered(seg.key)}
               onClick={() => onSelectSentiment(seg.key)}
-              className={`w-full flex items-center justify-between text-xs rounded-lg px-2 py-1.5 transition-colors ${
+              className={`w-full min-w-0 flex items-center justify-between gap-2 text-xs rounded-lg px-2 py-1.5 transition-colors ${
                 isSelected
                   ? 'bg-slate-100 dark:bg-[#2a3942] ring-1 ring-emerald-500/40'
                   : isHovered
@@ -144,11 +144,11 @@ const DonutChart: React.FC<{
               }`}
               title={`Click to filter conversations by ${SENTIMENT_META[seg.key].label}`}
             >
-              <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: seg.color }} />
-                <span className="text-slate-700 dark:text-slate-200">{SENTIMENT_META[seg.key].label}</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: seg.color }} />
+                <span className="text-slate-700 dark:text-slate-200 whitespace-nowrap truncate">{SENTIMENT_META[seg.key].label}</span>
               </div>
-              <span className="font-semibold text-slate-900 dark:text-[#e9edef]">
+              <span className="shrink-0 whitespace-nowrap tabular-nums font-semibold text-slate-900 dark:text-[#e9edef]">
                 {pct}% <span className="font-normal text-slate-400">({seg.count})</span>
               </span>
             </button>
@@ -230,23 +230,24 @@ export const AnalyticsDashboard: React.FC<Props> = ({
   return (
     <div className="flex-1 overflow-y-auto bg-[#f4f5f4] dark:bg-[#111b21] animate-wa-fade">
       {/* Cohesive WhatsApp-Emerald Header */}
-      <div className="min-h-16 py-2.5 sm:py-0 sm:h-16 bg-[#075E54] dark:bg-[#202c33] text-white px-4 sm:px-6 flex items-center shadow-sm border-b border-transparent dark:border-[#2a3942]">
-        <div className="w-full max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <div className="min-h-16 py-2.5 bg-[#075E54] dark:bg-[#202c33] text-white px-3.5 sm:px-6 flex items-center shadow-sm border-b border-transparent dark:border-[#2a3942]">
+        <div className="w-full max-w-7xl mx-auto flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={onBackToChat}
               className="rounded-lg bg-white/10 p-2 hover:bg-white/20 active:scale-95 transition-all shrink-0"
               title="Back to WhatsApp Chat"
+              aria-label="Back to chat"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-lg font-bold tracking-tight flex items-center gap-2 truncate">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-sm sm:text-base lg:text-lg font-bold tracking-tight flex items-center gap-1.5 sm:gap-2 min-w-0">
                 <BarChart3 className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-300 shrink-0" />
-                Agent Analytics Dashboard
+                <span className="truncate">Agent Analytics Dashboard</span>
                 {data?.is_demo && (
-                  <span className="rounded-full bg-amber-400/20 border border-amber-300/40 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                  <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-400/20 border border-amber-300/40 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
                     Demo Data
                   </span>
                 )}
@@ -257,27 +258,28 @@ export const AnalyticsDashboard: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="relative inline-flex items-center">
-              <Calendar className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-emerald-100" />
+          <div className="flex items-center justify-end gap-2 shrink-0 w-full sm:w-auto">
+            <div className="relative inline-flex items-center flex-1 sm:flex-initial min-w-0">
+              <Calendar className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-emerald-100 shrink-0" />
               <select
                 value={daysFilter === null ? 'all' : String(daysFilter)}
                 onChange={(e) => onDaysChange(e.target.value === 'all' ? null : Number(e.target.value))}
                 aria-label="Filter analytics time range"
-                className="appearance-none cursor-pointer rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 pl-7 sm:pl-8 pr-7 sm:pr-8 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                className="w-full sm:w-auto h-8 appearance-none cursor-pointer rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 pl-8 pr-7 text-xs font-semibold text-white shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-400"
               >
                 <option value="all" className="bg-white text-slate-900">All Time</option>
                 <option value="7" className="bg-white text-slate-900">Last 7 Days</option>
                 <option value="30" className="bg-white text-slate-900">Last 30 Days</option>
               </select>
-              <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-emerald-100" />
+              <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-emerald-100 shrink-0" />
             </div>
             <button
               type="button"
               onClick={onRefresh}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#00A884] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#008f70] active:scale-95 disabled:opacity-50 transition-all"
+              className="h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#00A884] px-2.5 sm:px-3 text-xs font-semibold text-white hover:bg-[#008f70] active:scale-95 disabled:opacity-50 transition-all shrink-0"
               title="Refresh analytics"
+              aria-label="Refresh analytics"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Refresh</span>
@@ -294,8 +296,9 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                   a.click();
                   URL.revokeObjectURL(url);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 border border-white/20 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25 active:scale-95 transition-all"
+                className="h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-white/15 border border-white/20 px-2.5 sm:px-3 text-xs font-semibold text-white hover:bg-white/25 active:scale-95 transition-all shrink-0"
                 title="Download analytics snapshot as JSON"
+                aria-label="Export analytics JSON"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Export</span>
@@ -305,15 +308,49 @@ export const AnalyticsDashboard: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto p-3.5 sm:p-6 space-y-4 sm:space-y-5">
+      <div className={`max-w-7xl mx-auto p-3.5 sm:p-6 space-y-4 sm:space-y-5 transition-opacity duration-200 ${loading && data ? 'opacity-75' : 'opacity-100'}`}>
         {!data ? (
-          <div className="rounded-2xl bg-white dark:bg-[#202c33] p-12 text-center text-sm text-slate-500 dark:text-slate-300 shadow-sm border border-slate-200 dark:border-[#2a3942]">
-            Loading analytics...
+          <div className="space-y-4 sm:space-y-5 animate-wa-fade" role="status" aria-live="polite" aria-label="Loading analytics">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[0, 1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="alumnx-skeleton rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] flex items-center gap-3.5"
+                >
+                  <div className="h-11 w-11 shrink-0 rounded-xl bg-slate-200/70 dark:bg-[#111b21]" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3 w-24 rounded bg-slate-200/70 dark:bg-[#111b21]" />
+                    <div className="h-6 w-16 rounded bg-slate-200/80 dark:bg-[#2a3942]" />
+                    <div className="h-2.5 w-28 rounded bg-slate-100 dark:bg-[#111b21]" />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="alumnx-skeleton rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-3"
+                >
+                  <div className="h-4 w-32 rounded bg-slate-200/80 dark:bg-[#2a3942]" />
+                  {[0, 1, 2, 3].map((j) => (
+                    <div key={j} className="space-y-1.5">
+                      <div className="flex justify-between">
+                        <div className="h-3 w-28 rounded bg-slate-200/60 dark:bg-[#111b21]" />
+                        <div className="h-3 w-12 rounded bg-slate-200/60 dark:bg-[#111b21]" />
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-[#111b21]" />
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
         ) : (
           <>
             {data.is_demo && (
-              <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+              <div className="animate-wa-fade rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
                 <span>
                   <strong>Synthetic Demo Analytics:</strong> Showing illustrative sample metrics so evaluators can explore the dashboard without exposing private user data. Sign in as an admin to view live production analytics.
                 </span>
@@ -322,7 +359,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
 
             {/* KPI Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-emerald-300/70 dark:hover:border-emerald-700/60 transition-colors flex items-center gap-3.5">
+              <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-emerald-300/70 dark:hover:border-emerald-700/60 hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center gap-3.5" style={{ animationDelay: '0ms' }}>
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#075E54] dark:text-emerald-300">
                   <Users className="h-5 w-5" />
                 </div>
@@ -333,7 +370,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-sky-300/70 dark:hover:border-sky-700/60 transition-colors flex items-center gap-3.5">
+              <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-sky-300/70 dark:hover:border-sky-700/60 hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center gap-3.5" style={{ animationDelay: '50ms' }}>
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-300">
                   <MessageSquare className="h-5 w-5" />
                 </div>
@@ -344,7 +381,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-teal-300/70 dark:hover:border-teal-700/60 transition-colors flex items-center gap-3.5">
+              <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-teal-300/70 dark:hover:border-teal-700/60 hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center gap-3.5" style={{ animationDelay: '100ms' }}>
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">
                   <Cpu className="h-5 w-5" />
                 </div>
@@ -362,7 +399,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-emerald-300/70 dark:hover:border-emerald-700/60 transition-colors flex items-center gap-3.5">
+              <div className="animate-wa-fade rounded-2xl bg-white dark:bg-[#202c33] p-4 shadow-sm border border-slate-200/80 dark:border-[#2a3942] hover:border-emerald-300/70 dark:hover:border-emerald-700/60 hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center gap-3.5" style={{ animationDelay: '150ms' }}>
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300">
                   <Coins className="h-5 w-5" />
                 </div>
@@ -413,7 +450,7 @@ export const AnalyticsDashboard: React.FC<Props> = ({
                           </div>
                           <div className="h-2 rounded-full bg-slate-100 dark:bg-[#111b21] overflow-hidden">
                             <div
-                              className="h-full rounded-full bg-[#00A884] transition-all duration-300"
+                              className="animate-alumnx-bar h-full rounded-full bg-[#00A884] transition-all duration-300"
                               style={{ width: `${qt.percentage}%` }}
                             />
                           </div>
@@ -426,9 +463,9 @@ export const AnalyticsDashboard: React.FC<Props> = ({
 
               {/* Sentiment Distribution (interactive donut + legend filter) */}
               <div className="rounded-2xl bg-white dark:bg-[#202c33] p-5 shadow-sm border border-slate-200/80 dark:border-[#2a3942] space-y-4">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-slate-900 dark:text-[#e9edef]">Sentiment Distribution</h2>
-                  <div className="inline-flex rounded-lg bg-slate-100 dark:bg-[#111b21] p-0.5 text-[11px]">
+                  <div className="inline-flex shrink-0 rounded-lg bg-slate-100 dark:bg-[#111b21] p-0.5 text-[11px]">
                     {(
                       [
                         { id: 'combined', label: 'All' },
