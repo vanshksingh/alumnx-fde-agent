@@ -85,6 +85,11 @@ class Settings:
     rate_limit_chat_per_min: int
     rate_limit_guest_per_min: int
     rate_limit_auth_per_min: int
+    rate_limit_guest_init_per_hour: int
+    rate_limit_chat_ip_per_min: int
+    rate_limit_chat_ip_per_day: int
+    daily_global_cost_limit_usd: float
+    max_user_message_chars: int
     admin_email: str
     admin_password: str
     auto_index_kb_on_startup: bool
@@ -237,9 +242,14 @@ def get_settings() -> Settings:
         session_ttl_hours=int(os.getenv("SESSION_TTL_HOURS", str(24 * 7))),
         guest_session_ttl_hours=int(os.getenv("GUEST_SESSION_TTL_HOURS", "24")),
         secure_cookies=_as_bool(os.getenv("SECURE_COOKIES"), env == "production"),
-        rate_limit_chat_per_min=int(os.getenv("RATE_LIMIT_CHAT_PER_MIN", "30")),
-        rate_limit_guest_per_min=int(os.getenv("RATE_LIMIT_GUEST_PER_MIN", "15")),
-        rate_limit_auth_per_min=int(os.getenv("RATE_LIMIT_AUTH_PER_MIN", "20")),
+        rate_limit_chat_per_min=int(os.getenv("RATE_LIMIT_CHAT_PER_MIN", "20")),
+        rate_limit_guest_per_min=int(os.getenv("RATE_LIMIT_GUEST_PER_MIN", "10")),
+        rate_limit_auth_per_min=int(os.getenv("RATE_LIMIT_AUTH_PER_MIN", "12")),
+        rate_limit_guest_init_per_hour=int(os.getenv("RATE_LIMIT_GUEST_INIT_PER_HOUR", "15")),
+        rate_limit_chat_ip_per_min=int(os.getenv("RATE_LIMIT_CHAT_IP_PER_MIN", "25")),
+        rate_limit_chat_ip_per_day=int(os.getenv("RATE_LIMIT_CHAT_IP_PER_DAY", "120")),
+        daily_global_cost_limit_usd=float(os.getenv("DAILY_GLOBAL_COST_LIMIT_USD", "2.0")),
+        max_user_message_chars=int(os.getenv("MAX_USER_MESSAGE_CHARS", "2500")),
         admin_email=os.getenv("ADMIN_EMAIL", "").strip().lower(),
         admin_password=os.getenv("ADMIN_PASSWORD", ""),
         auto_index_kb_on_startup=_as_bool(

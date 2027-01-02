@@ -256,11 +256,13 @@ def check_rate_limit(
     *,
     bucket_key: str,
     limit_per_minute: int,
+    window_seconds: int = 60,
+    detail: str | None = None,
 ) -> None:
     """Simple DB-backed fixed-window rate limiter safe across serverless instances."""
     if limit_per_minute <= 0:
         return
-    now_window = int(time.time() // 60)
+    now_window = int(time.time() // max(1, window_seconds))
     bucket = session.execute(
         select(RateLimitBucket).where(RateLimitBucket.key == bucket_key)
     ).scalar_one_or_none()
@@ -276,7 +278,7 @@ def check_rate_limit(
     if bucket.count >= limit_per_minute:
         raise HTTPException(
             status_code=429,
-            detail="Rate limit exceeded. Please wait a moment and try again.",
+            detail=detail or "Rate limit exceeded. Please wait a moment and try again.",
         )
     bucket.count += 1
     session.flush()
