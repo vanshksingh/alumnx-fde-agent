@@ -359,6 +359,13 @@ def auth_login(payload: LoginRequest, request: Request, response: Response) -> d
         )
         # Allow dedicated evaluator login: Guest / Guest -> isolated seeded guest workspace
         if clean_email == "guest" and payload.password.strip() == "Guest":
+            check_rate_limit(
+                session,
+                bucket_key=f"guest_init_hr:{_client_ip(request)}",
+                limit_per_minute=cfg.rate_limit_guest_init_per_hour,
+                window_seconds=3600,
+                detail="Too many guest sessions created from this network. Please wait and try again.",
+            )
             user = create_guest_user(session, cfg)
             seed_guest_workspace(session, user, cfg)
             raw_token, auth_sess = create_auth_session(session, user, cfg)
@@ -378,10 +385,18 @@ def auth_guest(request: Request, response: Response) -> dict[str, Any]:
     cfg = get_settings()
     verify_csrf_origin(request, cfg)
     with orm_session(cfg) as session:
+        client_ip = _client_ip(request)
         check_rate_limit(
             session,
-            bucket_key=f"guest_init:{_client_ip(request)}",
+            bucket_key=f"guest_init:{client_ip}",
             limit_per_minute=cfg.rate_limit_auth_per_min,
+        )
+        check_rate_limit(
+            session,
+            bucket_key=f"guest_init_hr:{client_ip}",
+            limit_per_minute=cfg.rate_limit_guest_init_per_hour,
+            window_seconds=3600,
+            detail="Too many guest sessions created from this network. Please wait and try again.",
         )
         user = create_guest_user(session, cfg)
         seed_guest_workspace(session, user, cfg)
@@ -667,13 +682,53 @@ def _aggregate_message_tokens(session, message_id: str) -> dict[str, Any]:
     }
 
 
-def _prepare_chat_turn(session, user: User, payload: ChatRequest, cfg):
-    limit = cfg.rate_limit_guest_per_min if user.is_guest else cfg.rate_limit_chat_per_min
-    check_rate_limit(session, bucket_key=f"chat:{user.id}", limit_per_minute=limit)
+def _enforce_llm_guardrails(session, user: User, client_ip: str, bucket_prefix: str, cfg) -> None:
+    """Apply per-user, per-IP, and global daily spend circuit breakers (admins exempt from global cap)."""
+    user_limit = cfg.rate_limit_guest_per_min if user.is_guest else cfg.rate_limit_chat_per_min
+    check_rate_limit(session, bucket_key=f"{bucket_prefix}:{user.id}", limit_per_minute=user_limit)
+
+    if user.role != "admin":
+        check_rate_limit(
+            session,
+            bucket_key=f"llm_ip_min:{client_ip}",
+            limit_per_minute=cfg.rate_limit_chat_ip_per_min,
+            window_seconds=60,
+            detail="Too many requests from this network. Please wait a moment and try again.",
+        )
+        check_rate_limit(
+            session,
+            bucket_key=f"llm_ip_day:{client_ip}",
+            limit_per_minute=cfg.rate_limit_chat_ip_per_day,
+            window_seconds=86400,
+            detail="Daily request limit reached for this network. Please try again tomorrow.",
+        )
+        if cfg.daily_global_cost_limit_usd > 0:
+            day_start = utc_now().replace(hour=0, minute=0, second=0, microsecond=0)
+            est_today, act_today = session.execute(
+                select(
+                    func.coalesce(func.sum(TokenUsageLog.estimated_cost_usd), 0.0),
+                    func.coalesce(func.sum(TokenUsageLog.actual_cost_usd), 0.0),
+                ).where(TokenUsageLog.created_at >= day_start)
+            ).one()
+            spent_today = float(act_today) if float(act_today) > 0 else float(est_today)
+            if spent_today >= cfg.daily_global_cost_limit_usd:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Daily usage budget reached. Please try again tomorrow.",
+                )
+
+
+def _prepare_chat_turn(session, user: User, payload: ChatRequest, cfg, client_ip: str = "local"):
+    _enforce_llm_guardrails(session, user, client_ip, "chat", cfg)
 
     user_text = payload.message.strip()
     if not user_text:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
+    if cfg.max_user_message_chars > 0 and len(user_text) > cfg.max_user_message_chars:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Message is too long (max {cfg.max_user_message_chars:,} characters).",
+        )
 
     if payload.conversation_id:
         conv = _get_owned_conversation(session, payload.conversation_id, user)
@@ -801,7 +856,7 @@ async def chat(payload: ChatRequest, request: Request) -> dict[str, Any]:
     with orm_session(cfg) as session:
         user = require_user(request, session, cfg)
         conv, user_msg, asst_msg, history, resume_raw_text, resume_profile, jobs_context = (
-            _prepare_chat_turn(session, user, payload, cfg)
+            _prepare_chat_turn(session, user, payload, cfg, _client_ip(request))
         )
         try:
             cat_res = await categorize_question(
@@ -1193,8 +1248,7 @@ async def upload_resume(
 
     with orm_session(cfg) as session:
         user = require_user(request, session, cfg)
-        limit = cfg.rate_limit_guest_per_min if user.is_guest else cfg.rate_limit_chat_per_min
-        check_rate_limit(session, bucket_key=f"resume:{user.id}", limit_per_minute=limit)
+        _enforce_llm_guardrails(session, user, _client_ip(request), "resume", cfg)
         conv = _get_owned_conversation(session, conversation_id, user)
 
         last_seq = session.execute(
