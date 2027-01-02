@@ -768,7 +768,7 @@ export function App() {
         </div>
 
         {/* Footer Status & Account */}
-        <div className="border-t border-slate-200 dark:border-[#2a3942] bg-slate-50 dark:bg-[#202c33] px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400 space-y-1.5">
+        <div className="shrink-0 min-h-[68px] flex flex-col justify-center border-t border-slate-200 dark:border-[#2a3942] bg-[#f0f2f5] dark:bg-[#202c33] px-3.5 py-2.5 text-[11px] text-slate-500 dark:text-slate-400 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 truncate">
               <span className="font-semibold text-slate-700 dark:text-slate-200">{authUser.display_name}</span>
@@ -998,7 +998,7 @@ export function App() {
             </div>
 
             {/* WhatsApp Input Footer */}
-            <footer className="bg-[#f0f2f5] dark:bg-[#202c33] border-t border-slate-200 dark:border-[#2a3942] px-3 sm:px-4 py-2.5">
+            <footer className="shrink-0 min-h-[68px] flex flex-col justify-center bg-[#f0f2f5] dark:bg-[#202c33] border-t border-slate-200 dark:border-[#2a3942] px-3 sm:px-4 py-3">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -1010,7 +1010,7 @@ export function App() {
                 }}
               />
               {pendingResume && (
-                <div className="max-w-4xl mx-auto mb-2 flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-[#2a3942] border border-emerald-300 dark:border-emerald-700/60 px-3 py-1.5 text-xs">
+                <div className="w-full max-w-4xl mx-auto mb-2 flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-[#2a3942] border border-emerald-300 dark:border-emerald-700/60 px-3 py-1.5 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="rounded bg-emerald-100 dark:bg-emerald-900/60 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800 dark:text-emerald-300">
                       {pendingResume.name.split('.').pop()}
@@ -1032,7 +1032,7 @@ export function App() {
                   </button>
                 </div>
               )}
-              <div className="max-w-4xl mx-auto flex items-end gap-2">
+              <div className="w-full max-w-4xl mx-auto flex items-end gap-2">
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
