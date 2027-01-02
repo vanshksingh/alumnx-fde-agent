@@ -181,60 +181,61 @@ export function exportAnalyticsPdf(data: AnalyticsData, daysFilter: number | nul
   <meta charset="UTF-8" />
   <title>Alumnx AI Labs - Analytics Report (${escapeHtml(report.range_label)})</title>
   <style>
-    @page { size: A4; margin: 16mm; }
+    @page { size: A4; margin: 10mm 12mm; }
     * { box-sizing: border-box; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       color: #0f172a;
       margin: 0;
       padding: 0;
-      font-size: 12px;
-      line-height: 1.45;
+      font-size: 10.5px;
+      line-height: 1.32;
     }
     .header {
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
       border-bottom: 2px solid #075E54;
-      padding-bottom: 10px;
-      margin-bottom: 16px;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
     }
-    .brand { font-size: 18px; font-weight: 700; color: #075E54; }
-    .subtitle { font-size: 11px; color: #64748b; margin-top: 2px; }
-    .meta { text-align: right; font-size: 11px; color: #475569; }
+    .brand { font-size: 16px; font-weight: 700; color: #075E54; }
+    .subtitle { font-size: 10px; color: #64748b; margin-top: 1px; }
+    .meta { text-align: right; font-size: 10px; color: #475569; line-height: 1.3; }
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 10px;
-      margin-bottom: 18px;
+      gap: 8px;
+      margin-bottom: 10px;
     }
     .kpi {
       border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 10px 12px;
+      border-radius: 6px;
+      padding: 6px 9px;
       background: #f8fafc;
     }
-    .kpi-label { font-size: 10px; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; }
-    .kpi-val { font-size: 18px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
-    .kpi-sub { font-size: 10px; color: #64748b; margin-top: 2px; }
+    .kpi-label { font-size: 9px; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-size: 15px; font-weight: 700; margin-top: 2px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 9px; color: #64748b; margin-top: 1px; line-height: 1.25; }
     h2 {
-      font-size: 13px;
+      font-size: 11px;
       font-weight: 700;
       color: #0f172a;
-      margin: 16px 0 6px;
+      margin: 10px 0 4px;
       border-bottom: 1px solid #e2e8f0;
-      padding-bottom: 4px;
+      padding-bottom: 2px;
+      break-after: avoid;
     }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-    th, td { padding: 6px 8px; border-bottom: 1px solid #f1f5f9; text-align: left; }
-    th { font-size: 10px; text-transform: uppercase; color: #64748b; letter-spacing: 0.03em; background: #f8fafc; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 6px; break-inside: avoid; }
+    th, td { padding: 3.5px 6px; border-bottom: 1px solid #f1f5f9; text-align: left; }
+    th { font-size: 9px; text-transform: uppercase; color: #64748b; letter-spacing: 0.03em; background: #f8fafc; }
     td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     .accent { color: #047857; font-weight: 600; }
     .footer {
-      margin-top: 20px;
-      padding-top: 8px;
+      margin-top: 10px;
+      padding-top: 6px;
       border-top: 1px solid #e2e8f0;
-      font-size: 10px;
+      font-size: 9px;
       color: #64748b;
       display: flex;
       justify-content: space-between;
