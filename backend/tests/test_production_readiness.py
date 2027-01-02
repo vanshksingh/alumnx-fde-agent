@@ -25,6 +25,7 @@ from backend.app.services.mcp_jobs import (
     validate_tool_arguments,
 )
 from backend.app.services.pricing import calculate_billable_cost
+from backend.app.services.providers.base import ChatResult
 from backend.app.services.providers import (
     GeminiProvider,
     OpenAIProvider,
@@ -326,6 +327,31 @@ async def test_zero_token_greeting_and_injection_guard(isolated_env):
         assert inj["grounded"] is False
         assert "don't have that information" in inj["answer"].lower()
         fake_llm.chat.assert_not_called()
+
+        # Conversational closing routes to LLM with short max_output_tokens and no KB embedding call
+        fake_llm.chat.return_value = ChatResult(
+            content="You're very welcome! Reach out anytime if you have more questions about Alumnx.",
+            model="gpt-6-luna",
+            provider="openai",
+            input_tokens=120,
+            output_tokens=18,
+            total_tokens=138,
+            duration_ms=80,
+        )
+        closing = await answer_with_rag(
+            session, fake_llm, fake_emb,
+            conversation_id="c1", user_id="u1", message_id="m3",
+            user_message="Thanks!",
+            history=[
+                {"role": "user", "content": "What are the fees?"},
+                {"role": "assistant", "content": "The Standard plan is ₹20,060 incl. GST."},
+            ],
+            settings=isolated_env,
+        )
+        assert closing["grounded"] is True
+        assert "welcome" in closing["answer"].lower()
+        fake_emb.embed.assert_not_called()
+        assert fake_llm.chat.call_args.kwargs["max_output_tokens"] == 120
 
 
 # ---------------------------------------------------------------------------
