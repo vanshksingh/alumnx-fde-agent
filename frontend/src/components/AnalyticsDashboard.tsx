@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { AnalyticsData, FeedbackValue, SentimentBucket } from '../types';
 import { getCategoryBadgeClass } from '../utils/categoryStyle';
+import { exportAnalyticsPdf } from '../utils/exportAnalyticsPdf';
 
 interface Props {
   data: AnalyticsData | null;
@@ -325,21 +326,13 @@ export const AnalyticsDashboard: React.FC<Props> = ({
             {data && (
               <button
                 type="button"
-                onClick={() => {
-                  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = `alumnx-analytics-${new Date().toISOString().slice(0, 10)}.json`;
-                  a.click();
-                  URL.revokeObjectURL(url);
-                }}
+                onClick={() => exportAnalyticsPdf(data, daysFilter)}
                 className="h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-white/15 border border-white/20 px-2.5 sm:px-3 text-xs font-semibold text-white hover:bg-white/25 active:scale-95 transition-all shrink-0"
-                title="Download analytics snapshot as JSON"
-                aria-label="Export analytics JSON"
+                title="Export sanitized analytics report as PDF"
+                aria-label="Export analytics PDF"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Export</span>
+                <span className="hidden sm:inline">Export PDF</span>
               </button>
             )}
           </div>
