@@ -41,17 +41,25 @@ STOPWORDS = {
 }
 
 GREETING_PATTERNS = re.compile(
-    r"^\s*(hi|hello|hey|hii+|good\s+(morning|afternoon|evening)|namaste)\b[!.\s]*$",
+    r"^\s*(hi|hello|hey|hii+|good\s+(morning|afternoon|evening)|namaste)(\s+there)?\b[!.\s]*$",
     re.IGNORECASE,
 )
 
+_CLOSING_CLAUSE = (
+    r"(?:"
+    r"thanks(?:\s+(?:a\s+lot|so\s+much|very\s+much|again|for\s+(?:the\s+)?(?:help|info|information|that|everything)))?|"
+    r"thank\s+you(?:\s+(?:so\s+much|very\s+much|again|for\s+(?:the\s+)?(?:help|info|information|that|everything)))?|"
+    r"thx|ty|many\s+thanks|appreciate\s+it|appreciated|much\s+appreciated|"
+    r"ok|okay|k|alright|all\s+right|sure|got\s+it|gotcha|makes\s+sense|understood|noted|sounds\s+good|"
+    r"great|awesome|cool|nice|perfect|super|wonderful|helpful|that\s+helps|very\s+helpful|all\s+good|"
+    r"no\s+worries|no\s+problem|no\s+more\s+questions|nothing\s+else|that'?s\s+all|i'?m\s+good|"
+    r"bye|goodbye|good\s+bye|see\s+you|see\s+ya|take\s+care|cheers|have\s+a\s+(?:great|good|nice)\s+(?:day|one|evening|weekend)|"
+    r"how\s+are\s+you|how'?s\s+it\s+going|what\s+can\s+you\s+do|who\s+are\s+you|help"
+    r")"
+)
+
 CONVERSATIONAL_CLOSING_PATTERNS = re.compile(
-    r"^\s*("
-    r"(thanks|thank\s+you|thx|ty|many\s+thanks|thanks\s+a\s+lot|thank\s+you\s+so\s+much|appreciate\s+it|appreciated)|"
-    r"(ok|okay|k|alright|got\s+it|makes\s+sense|understood|noted|sounds\s+good|great|awesome|cool|nice|perfect|super|helpful|that\s+helps|all\s+good|no\s+more\s+questions|that'?s\s+all)|"
-    r"(bye|goodbye|good\s+bye|see\s+you|see\s+ya|take\s+care|have\s+a\s+(great|good|nice)\s+day)|"
-    r"(how\s+are\s+you|how'?s\s+it\s+going|what\s+can\s+you\s+do|who\s+are\s+you|help)"
-    r")[\s!.,?]*$",
+    rf"^\s*{_CLOSING_CLAUSE}(?:[\s,!.;\-]+(?:and\s+)?{_CLOSING_CLAUSE}){{0,3}}[\s!.,?]*$",
     re.IGNORECASE,
 )
 
@@ -666,6 +674,7 @@ def _build_rag_messages(
     jobs_context: list[dict[str, Any]] | None,
     include_resume_context: bool,
     cfg: Settings,
+    conversational_closing: bool = False,
 ) -> list[dict[str, str]]:
     """Assemble cache-friendly messages: static system prefix first, dynamic tail last."""
     messages: list[dict[str, str]] = [{"role": "system", "content": STATIC_RAG_SYSTEM_PROMPT}]
@@ -687,6 +696,19 @@ def _build_rag_messages(
                     "content": _sanitize_untrusted_text(turn["content"][:900]),
                 }
             )
+
+    if conversational_closing:
+        messages.append(
+            {
+                "role": "user",
+                "content": (
+                    "<turn_context>The user sent a brief conversational acknowledgment, thanks, or closing. "
+                    "Reply warmly and professionally in 1-2 short sentences. Do NOT refuse or say you lack information.</turn_context>\n\n"
+                    f"<user_question>\n{_sanitize_untrusted_text(user_message)}\n</user_question>"
+                ),
+            }
+        )
+        return messages
 
     # Order retrieved KB chunks deterministically by page/index for prefix stability
     ordered_chunks = sorted(chunks, key=lambda c: (c.page_number, c.chunk_index))
@@ -791,6 +813,7 @@ async def prepare_rag_turn(
             jobs_context=jobs_context,
             include_resume_context=False,
             cfg=cfg,
+            conversational_closing=True,
         )
         return {
             "short_circuit_answer": None,

@@ -341,7 +341,7 @@ async def test_zero_token_greeting_and_injection_guard(isolated_env):
         closing = await answer_with_rag(
             session, fake_llm, fake_emb,
             conversation_id="c1", user_id="u1", message_id="m3",
-            user_message="Thanks!",
+            user_message="alright thank you",
             history=[
                 {"role": "user", "content": "What are the fees?"},
                 {"role": "assistant", "content": "The Standard plan is ₹20,060 incl. GST."},
@@ -352,6 +352,9 @@ async def test_zero_token_greeting_and_injection_guard(isolated_env):
         assert "welcome" in closing["answer"].lower()
         fake_emb.embed.assert_not_called()
         assert fake_llm.chat.call_args.kwargs["max_output_tokens"] == 120
+        sent_user_prompt = fake_llm.chat.call_args.args[0][-1]["content"]
+        assert "<turn_context>" in sent_user_prompt
+        assert "No matching reference facts" not in sent_user_prompt
 
 
 # ---------------------------------------------------------------------------
