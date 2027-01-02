@@ -235,3 +235,19 @@ backend/.venv/bin/pytest backend/tests/test_analytics_and_security.py backend/te
 # Frontend TypeScript check, production build & Vitest suite
 cd frontend && npm run build && npx vitest run
 ```
+
+---
+
+## Author
+
+Built by **Vansh Kumar Singh** ([@vanshksingh](https://github.com/vanshksingh)) for the **Alumnx AI Labs FDE Talent Hunt**.
+
+- **GitHub:** [github.com/vanshksingh/alumnx-fde-agent](https://github.com/vanshksingh/alumnx-fde-agent)
+- **Live Demo:** [alumnx-fde-agent-ten.vercel.app](https://alumnx-fde-agent-ten.vercel.app)
+
+---
+
+## License
+
+Built for the **Alumnx AI Labs FDE Talent Hunt (2026)**.
+
